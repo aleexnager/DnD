@@ -98,3 +98,15 @@ test("un plano grande se calcula deprisa", () => {
   F.solve(F.generate({ cols: 100, rows: 80, rooms: 25, seed: 3 }));
   assert.ok(Date.now() - t0 < 2000);
 });
+
+test("polígonos y cuevas con rugosidad se rasterizan igual recortados que enteros", () => {
+  const d = plan(
+    { type: "floor", shape: "poly", points: [[2, 2], [20, 3], [18, 13], [5, 16]], rough: 0.8, seed: 3, smooth: true },
+    { type: "water", shape: "cave", points: [[2, 16], [14, 12], [25, 16]], radius: 2, rough: 0.7, seed: 4 }
+  );
+  const s = F.solve(d);
+  assert.ok(s.floorLoops.length >= 1 && s.waterLoops.length >= 1);
+  for (const it of d.layers[0].items) assert.ok(F.itemLoops(it, d.cols, d.rows).length >= 1);
+  assert.equal(F.floorAt(d, 10, 8), true);
+  assert.equal(F.floorAt(d, 26, 2), false);
+});
