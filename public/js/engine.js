@@ -11,7 +11,7 @@
      absorbImages(d) saca las imágenes incrustadas de una copia antigua
      onPresence()    avisa de que ha cambiado quién está conectado */
 
-import { acOf, normalizeSpell, normalizeLibraryItem, MAX_LIBRARY, emptyDoc, migrate, cellKey, uid, normalizeChar, normalizeBeast, normalizePortraits, normalizeFaceChoice, bestiaryOf, normalizeMap, normalizeShape, normalizePin, normalizeSound, normalizePortal, normalizeAttack, normalizeDrawing, normalizeWall, MAX_WALLS, modOf, addDice, scaleDice, cantripTier, withBuffs, canSneak, canSmite, sneakDice, smiteDice, smiteFoe, conditionName } from "./schema.js";
+import { acOf, normalizeSpell, normalizeLibraryItem, MAX_LIBRARY, emptyDoc, migrate, cellKey, uid, normalizeChar, normalizeBeast, normalizePortraits, normalizeFaceChoice, bestiaryOf, normalizeMap, normalizeShape, normalizePin, normalizeSound, normalizePortal, normalizeAttack, normalizeDrawing, normalizeWall, MAX_WALLS, modOf, addDice, scaleDice, cantripTier, withBuffs, canSneak, canSmite, sneakDice, smiteDice, smiteFoe, conditionName, safeRef } from "./schema.js";
 import { visibleCells, fringeCells, edgesNear, wallsNear, gridDistance, pathCost, occupied, fits, reachableCells, partyRoomFrame, feetApart } from "./los.js";
 import { roll, detail, diceOf, cleanDice } from "./dice.js";
 import { cutWalls, doorAt } from "./freewalls.js";
@@ -1033,6 +1033,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
   const LIST_FIELDS = ["attacks", "items", "features", "spellbook", "resources", "weapons", "inventory", "spells", "buffs",
     "attune", "coins", "armorTraining"];
   const PLAYER_LOCKED = new Set(["id", "kind", "hidden", "xp", "cr", "mapId", "mx", "my", "claimedBy"]);
+  const coord = v => (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) ? Math.trunc(Number(v)) : NaN;
   const findChar = id => doc.chars.find(c => c.id === id);
   /* Como al migrar: la primera aparición conserva el id y la siguiente estrena. */
   function claimId(item, taken) {
@@ -1066,17 +1067,22 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         if (!c) return "No existe ese personaje";
         if (!dm && !owns(op.id)) return "Solo el DM puede tocar esa ficha";
         if (dm && op.fields && "id" in op.fields && op.fields.id !== c.id) return "El id de una ficha no se cambia";
+        const patched = [];
         for (const [k, v] of Object.entries(op.fields || {})) {
           /* Los PX de un personaje los apunta su jugador; los de un monstruo, no */
           if (!dm && PLAYER_LOCKED.has(k) && !(k === "xp" && c.kind === "pc")) continue;
-          if (k === "condInfo") continue;                       // lo lleva el servidor
+          if (k === "condInfo" || k === "__proto__" || k === "prototype" || k === "constructor") continue;
           c[k] = v;
+          patched.push(k);
         }
-        /* Las listas de la ficha se guardan ya saneadas, y un texto de antes
-           que llegue de un aparato sin actualizar se pasa a ellas igual. */
-        if (Object.keys(op.fields || {}).some(k => LIST_FIELDS.includes(k))) {
+        /* Se sanean los campos tocados (números, retrato y listas) para que un
+           dato manipulado no se cuele en el HTML ni en los atributos */
+        if (patched.length) {
           const clean = normalizeChar(c);
-          for (const k of LIST_FIELDS) c[k] = clean[k];
+          for (const k of patched) c[k] = clean[k];
+          if (patched.some(k => LIST_FIELDS.includes(k))) {
+            for (const k of LIST_FIELDS) c[k] = clean[k];
+          }
         }
         break;
       }
@@ -1142,17 +1148,22 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
       case "token.move": {
         const c = findChar(op.id);
         if (!c) return "No existe esa ficha";
+        const x = coord(op.x), y = coord(op.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return "Esa casilla no es válida";
+        let map;
         if (!dm) {
           if (!owns(op.id)) return "Esa ficha no es tuya";
           if (!doc.session.allowPlayerMove) return "El DM ha desactivado el movimiento";
-          const map = doc.maps.find(m => m.id === doc.session.activeMapId);
+          /* Un jugador solo mueve en el mapa activo: op.mapId no puede llevarlo a otro */
+          map = doc.maps.find(m => m.id === doc.session.activeMapId);
           if (!map || c.mapId !== map.id) return "Tu ficha no está en este mapa";
           const seen = visibleCells(doc, map);
-          if (!seen.has(cellKey(op.x, op.y))) return "No ves esa casilla";
+          if (!seen.has(cellKey(x, y))) return "No ves esa casilla";
+        } else {
+          map = doc.maps.find(m => m.id === (op.mapId || c.mapId || doc.session.activeMapId));
         }
-        const map = doc.maps.find(m => m.id === (op.mapId || c.mapId || doc.session.activeMapId));
         if (map) {
-          const problem = fits(map, doc.chars, c, op.x, op.y);
+          const problem = fits(map, doc.chars, c, x, y);
           if (problem) return problem;
         }
         /* lo que cuesta el paso, para el contador de movimiento del turno */
@@ -1160,10 +1171,10 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
           c.used = { action: false, bonus: false, reaction: false, move: 0, ...(c.used || {}) };
           /* por el camino más barato: rodeando muros y pagando el doble en el
              terreno difícil, como lo pinta el mapa al arrastrar */
-          c.used.move += pathCost(map, { x: c.mx, y: c.my }, { x: op.x, y: op.y }) * (map.feet || 5);
+          c.used.move += pathCost(map, { x: c.mx, y: c.my }, { x, y }) * (map.feet || 5);
         }
         c.mapId = map ? map.id : (op.mapId || c.mapId || doc.session.activeMapId);
-        c.mx = op.x; c.my = op.y;
+        c.mx = x; c.my = y;
         if (c.kind === "pc") doc.session.focusId = c.id;
 
         /* Notas del mapa: si alguien las pisa, al DM le salta el aviso */
@@ -1179,7 +1190,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         /* Accesos: al pisar una escalera se cruza. Si el acceso pregunta
            quién va, no se cruza aquí: quien ha movido la ficha elige en su
            pantalla y manda «portal.cross». */
-        const portal = map && (map.portals || []).find(p => p.auto && !p.ask && p.x === op.x && p.y === op.y && portalLeads(map, p));
+        const portal = map && (map.portals || []).find(p => p.auto && !p.ask && p.x === x && p.y === y && portalLeads(map, p));
         if (portal) crossPortal(map, portal, [c]);
         break;
       }
@@ -1211,6 +1222,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         if (!m) return "No existe ese mapa";
         if (op.fields && "id" in op.fields && op.fields.id !== m.id) return "El id de un mapa no se cambia";
         const fields = { ...(op.fields || {}) };
+        if ("imageId" in fields) fields.imageId = safeRef(fields.imageId);
         if ("walls" in fields) fields.walls = (Array.isArray(fields.walls) ? fields.walls : [])
           .map(normalizeWall).filter(w => w.points.length > 1).slice(0, MAX_WALLS);
         if ("fx" in fields) fields.fx = normalizeFx(fields.fx);
@@ -1237,7 +1249,9 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
       case "session.patch": {
         if (!dm) return "Solo el DM";
         const wasOn = !!(doc.session.combat && doc.session.combat.on);
-        Object.assign(doc.session, op.fields || {});
+        const fields = { ...(op.fields || {}) };
+        if ("handoutId" in fields) fields.handoutId = safeRef(fields.handoutId);
+        Object.assign(doc.session, fields);
         /* Al empezar un combate, nadie llega con el movimiento gastado de
            explorar, y el primero empieza su turno como los demás */
         const c = doc.session.combat;
@@ -1349,30 +1363,37 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         for (const mv of op.moves || []) {
           const c = findChar(mv.id);
           if (!c) continue;
+          const x = coord(mv.x), y = coord(mv.y);
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
           const mp = doc.maps.find(x => x.id === (mv.mapId || c.mapId || doc.session.activeMapId));
-          if (mp && fits(mp, doc.chars, c, mv.x, mv.y)) continue;   // el que no cabe se queda donde está
+          if (mp && fits(mp, doc.chars, c, x, y)) continue;   // el que no cabe se queda donde está
           c.mapId = mp ? mp.id : (mv.mapId || c.mapId);
-          c.mx = mv.x; c.my = mv.y;
+          c.mx = x; c.my = y;
         }
         break;
       }
 
       case "shape.add": {
         if (client.role === "screen") return "La pantalla no dibuja";
+        if (!dm) return "Solo el DM";
         const m = doc.maps.find(x => x.id === (op.mapId || doc.session.activeMapId));
         if (!m) return "No existe ese mapa";
         if (!op.shape || typeof op.shape !== "object") return "Falta la figura";
-        const sh = normalizeShape({ ...op.shape, party: dm ? op.shape.party !== false : true });
+        const sh = normalizeShape({ ...op.shape, party: op.shape.party !== false });
         m.shapes = [...(m.shapes || []).slice(-39), sh];
         break;
       }
       case "shape.remove": {
+        if (client.role === "screen") return "La pantalla no dibuja";
+        if (!dm) return "Solo el DM";
         const m = doc.maps.find(x => x.id === (op.mapId || doc.session.activeMapId));
         if (!m) return "No existe ese mapa";
         m.shapes = (m.shapes || []).filter(x => x.id !== op.id);
         break;
       }
       case "shape.clear": {
+        if (client.role === "screen") return "La pantalla no dibuja";
+        if (!dm) return "Solo el DM";
         const m = doc.maps.find(x => x.id === (op.mapId || doc.session.activeMapId));
         if (!m) return "No existe ese mapa";
         m.shapes = [];

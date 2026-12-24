@@ -19,6 +19,19 @@ export function uid() {
   return "id" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
 
+/* Identificadores y rutas de imagen que acaban en atributos HTML o en url(...)
+   sin escapar: solo se dejan caracteres de ruta relativa sencilla. */
+const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const SAFE_REF = /^[A-Za-z0-9_%][A-Za-z0-9_./%~-]{0,159}$/;
+export const safeId = (v, fallback = uid()) => {
+  const s = String(v ?? "");
+  return SAFE_ID.test(s) ? s : fallback;
+};
+export const safeRef = v => {
+  const s = String(v ?? "");
+  return SAFE_REF.test(s) && !s.split("/").includes("..") ? s : "";
+};
+
 /* ---------- Estados ---------- */
 export const CONDITIONS = [
   /* Los estados de las reglas de 2024, resumidos */
@@ -145,8 +158,9 @@ export function acParts(c) {
 
 export function normalizeChar(raw = {}) {
   const c = { ...CHAR_DEFAULTS, ...raw };
-  c.id = raw.id || uid();
+  c.id = safeId(raw.id);
   c.kind = c.kind === "monster" ? "monster" : "pc";
+  c.avatarId = safeRef(c.avatarId);
   ["level", "hp", "maxHp", "tempHp", "ac", "tempAc", "initiative", "speed", "proficiency",
     "str", "dex", "con", "int", "wis", "cha", "deathOk", "deathFail", "xp", "exhaustion", "hitDiceUsed"]
     .forEach(k => { c[k] = num(c[k], CHAR_DEFAULTS[k]); });
@@ -440,7 +454,7 @@ export const ABILITY_KEYS = ["str", "dex", "con", "int", "wis", "cha"];
 export function normalizeSpell(raw = {}) {
   const str = (v, n = 80) => String(v || "").slice(0, n);
   return {
-    id: str(raw.id, 40) || uid(),
+    id: safeId(raw.id),
     name: str(raw.name, 48) || "Conjuro",
     level: clamp(Math.trunc(num(raw.level)), 0, 9),
     school: str(raw.school, 24), time: str(raw.time, 40), range: str(raw.range, 40),
@@ -504,7 +518,8 @@ export const saveBonus = (c, k) => modOf(c[k]) + ((c.saves || []).includes(k) ? 
 export function normalizeBeast(raw = {}) {
   const { en, ...rest } = raw;   // la traducción vive en el catálogo, no en la partida
   const b = { ...BEAST_DEFAULTS, ...rest };
-  b.id = raw.id || uid();
+  b.id = safeId(raw.id);
+  b.avatarId = safeRef(b.avatarId);
   b.size = sizeFromText(raw.size) || sizeFromText(b.sizeType) || "Mediano";
   ["xp", "ac", "hpAvg", "speed", "str", "dex", "con", "int", "wis", "cha"].forEach(k => { b[k] = num(b[k]); });
   b.hpAvg = Math.max(1, b.hpAvg);
@@ -531,7 +546,7 @@ export function setBaseFaces(map) {
     if (typeof id === "string" && typeof file === "string" && /^[^/\\]{1,120}\.(png|jpe?g|webp|gif)$/i.test(file)) FACES[id] = file;
   }
 }
-export const baseFace = id => FACES[id] ? "fotos/" + encodeURIComponent(FACES[id]) : "";
+export const baseFace = id => FACES[id] ? "fotos/" + encodeURIComponent(FACES[id]).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase()) : "";
 
 /* Foto o icono: el DM elige para todo el bestiario («faceMode») y, si
    quiere, distinto para alguna criatura («faceChoice»). Las fotos no se
@@ -632,8 +647,9 @@ const MAP_DEFAULTS = {
 };
 export function normalizeMap(raw = {}) {
   const m = { ...MAP_DEFAULTS, ...raw };
-  m.id = raw.id || uid();
+  m.id = safeId(raw.id);
   m.name = String(m.name || "Mazmorra");
+  m.imageId = safeRef(m.imageId);
   m.cols = clamp(Math.trunc(num(m.cols, 28)), 5, MAX_COLS);
   m.rows = clamp(Math.trunc(num(m.rows, 18)), 5, MAX_ROWS);
   m.radius = clamp(Math.trunc(num(m.radius, 5)), 1, 40);
@@ -917,6 +933,7 @@ export function migrate(raw) {
     : [];
   session.requests = Array.isArray(session.requests) ? session.requests : [];
   session.ping = null;
+  session.handoutId = safeRef(session.handoutId);
   session.aims = [];
   session.creatorArt = Object.fromEntries(Object.entries(session.creatorArt && typeof session.creatorArt === "object" ? session.creatorArt : {})
     .filter(([k, v]) => /^(clase|especie|trasfondo)\/[a-z0-9_-]{1,40}$/.test(k) && typeof v === "string" && v.length < 200));

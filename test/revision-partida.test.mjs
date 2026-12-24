@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createEngine } from "../public/js/engine.js";
-import { emptyDoc, normalizeChar } from "../public/js/schema.js";
+import { emptyDoc, migrate, normalizeBeast, normalizeChar, normalizeMap, normalizeSpell } from "../public/js/schema.js";
+import { imgURL, registerLocalImage } from "../public/js/util.js";
 
 let n = 0;
 const rid = () => "x" + (n++);
@@ -99,4 +100,67 @@ test("aplicar 0 de daño no deja una línea rara en el registro", async () => {
   assert.equal(char("pc1").hp, 10);
   await eng.run(dm, [{ type: "hp.apply", id: "pc1", temp: 4 }]);
   assert.match(eng.doc.log.at(-1).text, /gana 4 de vida temporal/);
+});
+
+test("ids, retratos y campos numéricos se sanean para que no cuelen HTML ni rutas raras", async () => {
+  const { eng, ana } = table();
+  const c = normalizeChar({ id: 'x" onmouseover="alert(1)', name: "Ana", avatarId: 'x" onerror="alert(1)' });
+  assert.match(c.id, /^[A-Za-z0-9_-]{1,64}$/);
+  assert.equal(c.avatarId, "");
+  assert.equal(normalizeMap({ id: 'm" onclick="x', imageId: 'y" onerror="z"' }).imageId, "");
+  assert.equal(normalizeBeast({ id: 'b"', avatarId: 'x")' }).avatarId, "");
+  assert.match(normalizeSpell({ id: 's" onmouseover="x' }).id, /^[A-Za-z0-9_-]{1,64}$/);
+  assert.equal(migrate({ chars: [], maps: [], session: { handoutId: 'h" onerror="1' } }).session.handoutId, "");
+
+  assert.equal(imgURL('x" onerror="alert(1)'), "");
+  assert.equal(imgURL("javascript:alert(1)"), "");
+  assert.equal(imgURL("img/../../x"), "");
+  assert.equal(imgURL("0123456789abcdef.webp"), "img/0123456789abcdef.webp");
+  assert.equal(imgURL("fotos/Goblin%20rojo.png"), "fotos/Goblin%20rojo.png");
+  registerLocalImage("local1", "blob:http://x/abc");
+  assert.equal(imgURL("local1"), "blob:http://x/abc");
+
+  const out = await eng.run(ana, [{ type: "char.add", char: { kind: "pc", name: "Kira", id: 'x" onmouseover="1', avatarId: 'x" onerror="1' } }]);
+  assert.equal(out.error, null, out.error);
+  const kira = eng.doc.chars.find(x => x.name === "Kira");
+  assert.match(kira.id, /^[A-Za-z0-9_-]{1,64}$/);
+  assert.equal(kira.avatarId, "");
+
+  await eng.run(ana, [{ type: "char.patch", id: kira.id, fields: { avatarId: 'x" onerror="1', hp: "<img src=x onerror=alert(1)>", speed: "<b>30</b>" } }]);
+  assert.equal(kira.avatarId, "");
+  assert.equal(typeof kira.hp, "number");
+  assert.equal(typeof kira.speed, "number");
+  await eng.run(ana, [{ type: "char.patch", id: kira.id, fields: JSON.parse('{"__proto__":{"kind":"monster"}}') }]);
+  assert.equal(Object.getPrototypeOf(kira), Object.prototype);
+  assert.equal(kira.kind, "pc");
+});
+
+test("un jugador no cambia de mapa con op.mapId ni corrompe la casilla al mover", async () => {
+  const { eng, ana, char } = table();
+  const active = eng.doc.maps[0];
+  const hidden = normalizeMap({ name: "Oculto", cols: 20, rows: 20 });
+  eng.doc.maps.push(hidden);
+
+  const out = await eng.run(ana, [{ type: "token.move", id: "pc1", x: 5, y: 5, mapId: hidden.id }]);
+  assert.equal(out.error, null, out.error);
+  assert.equal(char("pc1").mapId, active.id);
+  for (const x of ["abc", null, "", false]) {
+    assert.match((await eng.run(ana, [{ type: "token.move", id: "pc1", x, y: 3 }])).error, /casilla no es válida/i);
+  }
+  assert.equal(char("pc1").mx, 5);
+  assert.equal((await eng.run(ana, [{ type: "token.move", id: "pc1", x: "4", y: "3" }])).error, null);
+  assert.equal(char("pc1").mx, 4);
+  assert.equal(typeof char("pc1").mx, "number");
+});
+
+test("las plantillas del mapa son solo del DM", async () => {
+  const { eng, dm, ana, tv } = table();
+  const map = eng.doc.maps[0];
+  await eng.run(dm, [{ type: "shape.add", mapId: map.id, shape: { id: "sh1", kind: "circle", x: 3, y: 3, size: 20 } }]);
+  assert.equal(map.shapes.length, 1);
+  assert.match((await eng.run(ana, [{ type: "shape.add", mapId: map.id, shape: { kind: "circle", x: 2, y: 2 } }])).error, /Solo el DM/);
+  assert.match((await eng.run(ana, [{ type: "shape.remove", mapId: map.id, id: "sh1" }])).error, /Solo el DM/);
+  assert.match((await eng.run(ana, [{ type: "shape.clear", mapId: map.id }])).error, /Solo el DM/);
+  assert.match((await eng.run(tv, [{ type: "shape.clear", mapId: map.id }])).error, /pantalla/i);
+  assert.equal(map.shapes.length, 1);
 });

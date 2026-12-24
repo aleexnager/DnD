@@ -348,7 +348,15 @@ export function shrinkImage(file, maxSide) {
    («bestiario/goblin-head.svg») y se piden tal cual. */
 const localImages = new Map();
 export const registerLocalImage = (id, url) => localImages.set(id, url);
-export const imgURL = id => (id ? localImages.get(id) || (String(id).includes("/") ? altImage(id) : "img/" + id) : "");
+const IMG_REF = /^[A-Za-z0-9_%][A-Za-z0-9_./%~-]{0,159}$/;
+export const imgURL = id => {
+  if (!id) return "";
+  const local = localImages.get(id);
+  if (local) return local;
+  const ref = String(id);
+  if (!IMG_REF.test(ref) || ref.split("/").includes("..")) return "";
+  return ref.includes("/") ? altImage(ref) : "img/" + ref;
+};
 
 /* ---------- Fechas ---------- */
 export const hhmm = ts => new Date(ts).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
