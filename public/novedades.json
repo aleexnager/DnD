@@ -2,6 +2,36 @@
   "nota": "Las notas del parche que enseña el launcher. La primera es la versión actual y coincide con package.json y con sw.js. tipo: nuevo, mejora o arreglo. datos.estado: igual (nada que hacer), convierte (se adapta sola) o manual (hay algo que revisar).",
   "versiones": [
     {
+      "version": "2.38.0",
+      "fecha": "2026-12-24",
+      "titulo": { "es": "La forja, en realista", "en": "The forge goes realistic" },
+      "resumen": {
+        "es": "Los mapas de la forja dejan de parecer dibujos: texturas, objetos 3D, muros con grosor, agua y luz con sombras.",
+        "en": "Forge maps no longer look like drawings: textures, 3D objects, thick walls, water and light with shadows."
+      },
+      "cambios": [
+        { "tipo": "nuevo",
+          "es": "Más de 60 objetos hechos en 3D (muebles, barriles, árboles, rocas, barcas), con su sombra en el suelo. Se pueden teñir, aclarar y hacer transparentes.",
+          "en": "Over 60 objects made in 3D (furniture, barrels, trees, rocks, boats), each casting its shadow. They can be tinted, brightened and made transparent." },
+        { "tipo": "nuevo",
+          "es": "Los materiales se eligen viendo su textura, y los muros pueden ser de piedra, de madera o de roca viva.",
+          "en": "Materials are picked by looking at their texture, and walls can be stone, wood or bare rock." },
+        { "tipo": "nuevo",
+          "es": "Las antorchas y los fuegos alumbran con sombra: la luz se para en muros y puertas cerradas y pasa por ventanas y arcos.",
+          "en": "Torches and fires cast shadows: light stops at walls and closed doors and goes through windows and arches." },
+        { "tipo": "nuevo",
+          "es": "La imagen exportada puede llevar la luz y el ambiente del momento.",
+          "en": "The exported image can include the current light and ambience." },
+        { "tipo": "mejora",
+          "es": "El mar, los ríos y la lava se mueven como los de verdad, con oleaje, espuma y grietas que laten.",
+          "en": "Sea, rivers and lava move like the real thing, with waves, foam and pulsing cracks." },
+        { "tipo": "mejora",
+          "es": "Los doce escenarios se amueblan solos sin que nada se pise ni tape una puerta.",
+          "en": "The twelve scenarios furnish themselves without anything overlapping or blocking a door." }
+      ],
+      "datos": {"estado": "igual", "es": "Nada que hacer. Los planos guardados se abren igual y toman el aspecto nuevo; los de Pergamino, Tinta y Plano azul siguen a tinta. Un mapa que ya esté en uso no cambia hasta que vuelvas a pulsar «Usar en este mapa».", "en": "Nothing to do. Saved plans open as before and take on the new look; Parchment, Ink and Blueprint stay inked. A map already in use does not change until you press “Use on this map” again."}
+    },
+    {
       "version": "2.37.0",
       "fecha": "2026-12-24",
       "titulo": { "es": "El mapa, en Jugar y Editar", "en": "The map, in Play and Edit" },

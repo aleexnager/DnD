@@ -2980,9 +2980,19 @@ html.forja-open { overflow: hidden; }
 .fj-grid4 input { width: 100%; min-width: 0; }
 .fj-props h5 { margin: 10px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
 .fj-prop-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-.fj-prop-grid button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border-radius: 8px; border: 1px solid var(--edge); background: #efe6d0; color: #2b2116; font-size: 10px; line-height: 1.1; }
+.fj-prop-grid button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border-radius: 8px; border: 1px solid var(--edge); background: radial-gradient(circle at 50% 38%, #4b4a48, #26262a); color: var(--vellum); font-size: 10px; line-height: 1.1; }
+.fj-props.ink button { background: #efe6d0; color: #2b2116; }
 .fj-prop-grid button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--gold); }
-.fj-prop-grid canvas { width: 44px; height: 44px; }
+.fj-prop-grid canvas { width: 58px; height: 58px; }
+.fj-mats { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.fj-mats legend { margin-bottom: 4px; padding: 0; font-size: 12px; color: var(--dim); }
+.fj-mats label { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
+.fj-mats input { position: absolute; opacity: 0; pointer-events: none; }
+.fj-mats i { width: 100%; aspect-ratio: 1.35; border-radius: 7px; border: 1px solid var(--edge); }
+.fj-mats label:hover i { border-color: rgba(200, 155, 74, .5); }
+.fj-mats input:checked + i { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.fj-mats input:focus-visible + i { outline: 2px solid var(--gold-soft); outline-offset: 2px; }
+.fj-mats span { font-size: 10px; line-height: 1.2; text-align: center; color: var(--dim); }
 .fj-layers { display: flex; flex-direction: column; gap: 4px; }
 .fj-layer { display: grid; grid-template-columns: auto auto 1fr auto auto auto auto; grid-template-rows: auto auto; align-items: center; gap: 2px 4px; padding: 6px; border-radius: 8px; border: 1px solid var(--edge); background: var(--stone-2); }
 .fj-layer.on { border-color: rgba(200, 155, 74, .6); background: linear-gradient(rgba(200, 155, 74, .1), rgba(200, 155, 74, .1)), var(--stone-2); }
@@ -2993,6 +3003,8 @@ html.forja-open { overflow: hidden; }
 .fj-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .fj-presets button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border-radius: 8px; border: 1px solid var(--edge); font-size: 11px; color: var(--vellum); }
 .fj-presets button i { width: 100%; height: 30px; border-radius: 4px; background: linear-gradient(135deg, var(--bg) 0 34%, var(--fl) 34% 70%, var(--wl) 70%); border: 1px solid rgba(255, 255, 255, .12); }
+.fj-presets button i.tex { display: flex; overflow: hidden; background: none; }
+.fj-presets button i.tex b { flex: 1; }
 .fj-presets button[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
 .fj-gen-prev { width: 100%; height: auto; margin-top: 8px; border-radius: 8px; border: 1px solid var(--edge); }
 .fj-atmos-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 0 8px; }

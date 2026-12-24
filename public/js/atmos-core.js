@@ -49,7 +49,7 @@ const TIME_LIGHT = {
   dawn: { amb: [0.94, 0.87, 0.82], sat: 0.92, lights: 0.5, sun: [-0.95, -0.2], sunAmt: 0.75, sky: [0.9, 0.76, 0.7], glow: 0.6 },
   dusk: { amb: [0.9, 0.75, 0.62], sat: 0.9, lights: 0.65, sun: [0.95, -0.25], sunAmt: 0.65, sky: [0.88, 0.62, 0.5], glow: 0.75 },
   night: { amb: [0.17, 0.21, 0.36], sat: 0.55, lights: 1, sun: [0.4, -0.8], sunAmt: 0.22, sky: [0.12, 0.17, 0.3], glow: 1 },
-  underground: { amb: [0.2, 0.19, 0.18], sat: 0.7, lights: 1.15, sun: [0, -1], sunAmt: 0, sky: [0.08, 0.08, 0.08], glow: 1 }
+  underground: { amb: [0.27, 0.26, 0.27], sat: 0.7, lights: 1.15, sun: [0, -1], sunAmt: 0, sky: [0.08, 0.08, 0.08], glow: 1 }
 };
 
 /* Los números que necesita el sombreador. k es la intensidad. */

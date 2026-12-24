@@ -21,7 +21,9 @@ function base(preset, scene, cols, rows, terrain = false) {
   return d;
 }
 const layer = (d, name) => d.layers.find(l => l.name === name);
-const put = (d, name, items) => { layer(d, name).items.push(...items.map(F.normalizeItem).filter(Boolean)); };
+/* Las copas, lo último: tapan la maleza y las piedras de debajo */
+const canopy = it => +["tree", "palm", "deadTree"].includes(it.kind);
+const put = (d, name, items) => { layer(d, name).items.push(...items.map(F.normalizeItem).filter(Boolean).sort((a, b) => canopy(a) - canopy(b))); };
 const segDist = (px, py, a, b) => {
   const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
   const t = L ? clamp(((px - a[0]) * dx + (py - a[1]) * dy) / L, 0, 1) : 0;
@@ -89,28 +91,6 @@ function partition(R, rect, min) {
   return { leaves, walls, doors };
 }
 
-/* Amueblar una estancia: cada objeto en una casilla libre, los que van de
-   espaldas a la pared, junto a una pared */
-function furnisher(R, blocked) {
-  const used = new Set(blocked);
-  return (room, kind, { wall = false, rot, scale = 1, color } = {}) => {
-    const cells = [];
-    for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) {
-      const side = y === room.y ? 0 : x === room.x + room.w - 1 ? 90 : y === room.y + room.h - 1 ? 180 : x === room.x ? 270 : -1;
-      if (wall && side < 0) continue;
-      if (!wall && room.w > 2 && room.h > 2 && side >= 0 && R() < 0.7) continue;
-      if (!used.has(x + "," + y)) cells.push([x, y, side]);
-    }
-    if (!cells.length) return null;
-    const [x, y, side] = cells[Math.floor(R() * cells.length)];
-    used.add(x + "," + y);
-    return { type: "prop", kind, x: x + 0.5, y: y + 0.5, rot: rot !== undefined ? rot : side >= 0 ? side : Math.floor(R() * 4) * 90, scale, ...(color ? { color } : {}) };
-  };
-}
-const doorCells = doors => doors.flatMap(d => d.x1 === d.x2
-  ? [[d.x1 - 1, Math.min(d.y1, d.y2)], [d.x1, Math.min(d.y1, d.y2)]]
-  : [[Math.min(d.x1, d.x2), d.y1 - 1], [Math.min(d.x1, d.x2), d.y1]]).map(([x, y]) => x + "," + y);
-
 function building(R, d, { rect, min, kind, hall = 0 }) {
   let { leaves, walls, doors } = { leaves: [], walls: [], doors: [] };
   if (hall) {
@@ -161,35 +141,50 @@ function house(o, tavern = false) {
   const bw = clamp(o.cols - 6, 9, tavern ? 24 : 20), bh = clamp(o.rows - 6, 7, 14);
   const rect = { x: Math.round((o.cols - bw) / 2), y: Math.max(1, Math.round((o.rows - bh) / 2) - 1), w: bw, h: bh };
   const { rooms, doors, front } = building(R, d, { rect, min: 3, hall: tavern ? 0.58 : 0 });
-  const take = furnisher(R, doorCells(doors));
+  const take = F.furnisher(R, d, doors);
   const props = [], lights = [];
+  const lamp = (p, radius, color = "#ffb15a") => { if (p) lights.push({ type: "light", x: p.x, y: p.y, radius, color, anim: "fire" }); };
+  /* Una mesa con sus asientos alrededor, mirando a ella */
+  const seats = (t, dist, kind, n) => {
+    for (let k = 0; k < n; k++) { const a = k / n * 360 + 45 + R() * 14; props.push({ type: "prop", kind, x: t.x + Math.sin(a * Math.PI / 180) * dist, y: t.y - Math.cos(a * Math.PI / 180) * dist, rot: a, scale: 1 }); }
+  };
   rooms.forEach((r, i) => {
     const room = i === 0 ? (tavern ? "common" : "hall") : ["bedroom", "kitchen", "store", "bedroom"][(i - 1) % 4];
-    const add = (k, opt) => { const p = take(r, k, opt); if (p) props.push(p); return p; };
+    const add = (k, opt) => { const list = take(r, k, opt); props.push(...list); return list[0]; };
     if (room === "common") {
-      const fire = add("fireplace", { wall: true }); if (fire) lights.push({ type: "light", x: fire.x, y: fire.y, radius: 4.5, color: "#ffb15a", anim: "fire" });
-      for (let k = 0; k < Math.max(1, Math.floor(r.w * r.h / 14)); k++) {
-        const t = add("roundTable"); if (!t) break;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (R() < 0.7) props.push({ type: "prop", kind: "chair", x: t.x + dx * 0.62, y: t.y + dy * 0.62, rot: [270, 90, 0, 180][[[1, 0], [-1, 0], [0, 1], [0, -1]].findIndex(v => v[0] === dx && v[1] === dy)], scale: 0.8 });
+      lamp(add("fireplace", { wall: true, scale: 1.6 }), 5);
+      const bar = take(r, "counter", { wall: true, run: 3, scale: 1.1, margin: 0.7 });
+      props.push(...bar);
+      if (bar.length) lamp(bar[1], 3, "#ffd27a");
+      const n = Math.max(2, Math.floor(r.w * r.h / 13));
+      for (let k = 0; k < n; k++) {
+        const t = add("roundTable", { scale: 1.25, margin: 0.6 }); if (!t) break;
+        seats(t, 0.82, R() < 0.5 ? "stool" : "chair", 3 + Math.floor(R() * 2));
+        if (k % 2) lamp(t, 2.2, "#ffd27a");
+        if (R() < 0.5) props.push({ type: "prop", kind: "candelabra", x: t.x, y: t.y, scale: 0.7 });
       }
-      for (let k = 0; k < 3; k++) add("counter", { wall: true });
-      for (let k = 0; k < 3; k++) add("barrel", { wall: true });
-      lights.push({ type: "light", x: r.x + r.w / 2, y: r.y + r.h / 2, radius: Math.min(6, Math.max(r.w, r.h) / 2 + 1), color: "#ffd27a", anim: "fire" });
-      props.push({ type: "prop", kind: "chandelier", x: r.x + r.w / 2, y: r.y + r.h / 2, scale: 1 });
+      for (let k = 0; k < 4; k++) add("barrel", { wall: true, scale: 0.8 });
+      lights.push({ type: "light", x: r.x + r.w / 2, y: r.y + r.h / 2, radius: Math.min(7, Math.max(r.w, r.h) / 2 + 1), color: "#ffd27a", anim: "fire" });
     } else if (room === "hall") {
-      const fire = add("fireplace", { wall: true }); if (fire) lights.push({ type: "light", x: fire.x, y: fire.y, radius: 4, color: "#ffb15a", anim: "fire" });
-      add("rug", { scale: 1.6 }); const t = add("table");
-      if (t) for (const dx of [-0.6, 0.6]) props.push({ type: "prop", kind: "chair", x: t.x + dx, y: t.y + 0.55, rot: 180, scale: 0.8 });
-      add("bookshelf", { wall: true });
+      lamp(add("fireplace", { wall: true, scale: 1.5 }), 4.5);
+      const t = add("table", { scale: 1.7, margin: 0.55 });
+      if (t) {
+        props.splice(props.indexOf(t), 0, { type: "prop", kind: "rug", x: t.x, y: t.y, scale: 2.5 });
+        for (const [dx, dy, rot] of [[-0.42, -0.72, 0], [0.42, -0.72, 0], [-0.42, 0.72, 180], [0.42, 0.72, 180]]) props.push({ type: "prop", kind: "chair", x: t.x + dx, y: t.y + dy, rot });
+        props.push({ type: "prop", kind: "candelabra", x: t.x, y: t.y, scale: 0.9 }); lamp(t, 3, "#ffd27a");
+      }
+      add("bookshelf", { wall: true, scale: 1.3 }); add("cabinet", { wall: true, scale: 1.2 });
     } else if (room === "bedroom") {
-      add("bed", { wall: true }); add("chest", { wall: true }); if (R() < 0.6) add("rug");
-      const lamp = add("lantern", { wall: true }); if (lamp) lights.push({ type: "light", x: lamp.x, y: lamp.y, radius: 2.5, color: "#ffd27a", anim: "fire" });
+      add("bed", { wall: true, scale: 1.4 }); add("chest", { wall: true, scale: 0.9 }); add("cabinet", { wall: true, scale: 1.1 });
+      add("rug", { scale: 1.3 });
+      lamp(add("lantern", { wall: true }), 2.8, "#ffd27a");
     } else if (room === "kitchen") {
       put(d, "Suelo y paredes", [{ type: "floor", shape: "rect", x: r.x, y: r.y, w: r.w, h: r.h, mat: "tiles" }]);
-      const c = add("cauldron", { wall: true }); if (c) lights.push({ type: "light", x: c.x, y: c.y, radius: 3, color: "#ffb15a", anim: "fire" });
-      add("table"); add("barrel", { wall: true }); add("crate", { wall: true });
+      lamp(add("fireplace", { wall: true, scale: 1.3 }), 3.2);
+      const t = add("table", { scale: 1.3 }); if (t) props.push({ type: "prop", kind: "pot", x: t.x + 0.3, y: t.y, scale: 0.7 }, { type: "prop", kind: "basket", x: t.x - 0.3, y: t.y, scale: 0.8 });
+      add("cauldron", { wall: true, scale: 0.8 }); add("barrel", { wall: true, scale: 0.8 }); add("sacks", { wall: true, scale: 0.8 }); add("cabinet", { wall: true, scale: 1.1 });
     } else {
-      for (let k = 0; k < 4; k++) add(R() < 0.5 ? "crate" : "barrel", { wall: true });
+      for (let k = 0; k < 6; k++) add(["crate", "barrel", "sacks"][Math.floor(R() * 3)], { wall: true, scale: 0.75 + R() * 0.15 });
     }
   });
   put(d, "Objetos", props);
@@ -200,8 +195,8 @@ function house(o, tavern = false) {
   const inHouse = (x, y, s) => x > rect.x - 1 - s / 2 && x < rect.x + rect.w + 1 + s / 2 && y > rect.y - 1 - s / 2 && y < rect.y + rect.h + 1 + s / 2;
   const outside = (x, y, s) => !inHouse(x, y, s) && lineDist(x, y, path) > 1.2 + s / 2;
   const taken = [];
-  put(d, "Objetos", [...scatter(R, d, ["well"], 1, outside, { taken }), ...scatter(R, d, ["tree"], Math.round(o.cols * o.rows / 70), outside, { scale: [1.4, 2.4], gap: 1.5, taken }),
-    ...scatter(R, d, ["bush", "flowers", "rock"], Math.round(o.cols * o.rows / 45), outside, { scale: [0.8, 1.3], taken })]);
+  put(d, "Objetos", [...scatter(R, d, ["well"], 1, outside, { scale: [1.3, 1.3], taken }), ...scatter(R, d, ["tree"], Math.round(o.cols * o.rows / 55), outside, { scale: [2.2, 3.6], gap: 1, taken }),
+    ...scatter(R, d, ["bush", "flowers", "rock", "grassTuft", "fern"], Math.round(o.cols * o.rows / 26), outside, { scale: [0.8, 1.3], taken })]);
   return d;
 }
 
@@ -209,23 +204,30 @@ function dungeon(o) {
   if (!o.content) return base("mazmorra", "mazmorra", o.cols, o.rows);
   const d = F.generate({ cols: o.cols, rows: o.rows, rooms: Math.max(4, Math.round(o.cols * o.rows / 70)), seed: o.seed, preset: "mazmorra", props: true });
   const R = F.rng(o.seed + 1);
-  const objs = d.layers[1].items;
+  let objs = d.layers[1].items;
   const extra = [];
   /* Los braseros alumbran y titilan; antorchas en algunas paredes */
   for (const it of objs) if (it.kind === "brazier") extra.push({ type: "light", x: it.x, y: it.y, radius: 3.5, color: "#ffb15a", anim: "fire" });
   const floors = d.layers[0].items.filter(i => i.type === "floor" && i.shape === "rect" && i.w >= 3 && i.h >= 3);
   for (const r of floors) {
-    if (R() < 0.55) {
-      const x = r.x + 0.5 + Math.floor(R() * r.w);
-      extra.push({ type: "prop", kind: "torch", x, y: r.y + 0.3, rot: 180, scale: 1 }, { type: "light", x, y: r.y + 0.6, radius: 3.5, color: "#ffb15a", anim: "fire" });
+    /* Antorchas en la pared de arriba, donde de verdad hay pared */
+    const spots = Array.from({ length: r.w }, (_, k) => r.x + 0.5 + k).filter(x => !F.floorAt(d, x, r.y - 0.4) && !objs.some(p => Math.hypot(p.x - x, p.y - r.y) < 1.1));
+    if (spots.length && R() < 0.75) {
+      const x = spots[Math.floor(R() * spots.length)];
+      extra.push({ type: "prop", kind: "torch", x, y: r.y + 0.62, rot: 180, scale: 1 }, { type: "light", x, y: r.y + 0.75, radius: 4.5, color: "#ffb15a", anim: "fire" });
     }
-    if (R() < 0.3) extra.push({ type: "prop", kind: "web", x: r.x + 0.5, y: r.y + 0.5, scale: 1.2 });
+    if (R() < 0.3 && !F.floorAt(d, r.x + 0.5, r.y - 0.4) && !F.floorAt(d, r.x - 0.4, r.y + 0.5)) extra.push({ type: "prop", kind: "web", x: r.x + 0.6, y: r.y + 0.6, scale: 0.9 });
   }
   const big = floors.slice().sort((a, b) => b.w * b.h - a.w * a.h);
-  if (big[1]) d.layers[0].items.push(F.normalizeItem({ type: "water", shape: "ellipse", x: big[1].x + 1, y: big[1].y + 1, w: Math.max(2, big[1].w - 2), h: Math.max(2, big[1].h - 2), rough: 0.35, seed: Math.floor(R() * 1e6) }));
-  if (big[2]) extra.push({ type: "fx", kind: "mist", shape: "rect", x: big[2].x, y: big[2].y, w: big[2].w, h: big[2].h, density: 0.5 });
-  if (big[0]) extra.push({ type: "light", x: big[0].x + big[0].w / 2, y: big[0].y + big[0].h / 2, radius: 2.5, color: "#8fb8ff", anim: "pulse" },
-    { type: "prop", kind: "altar", x: big[0].x + big[0].w / 2, y: big[0].y + big[0].h / 2, scale: 1 });
+  const clear = r => { d.layers[1].items = objs.filter(p => p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h || p.kind.startsWith("stairs")); };
+  if (big[1]) { clear(big[1]); objs = d.layers[1].items; d.layers[0].items.push(F.normalizeItem({ type: "water", shape: "ellipse", x: big[1].x + 0.9, y: big[1].y + 0.9, w: Math.max(2, big[1].w - 1.8), h: Math.max(2, big[1].h - 1.8), rough: 0.45, seed: Math.floor(R() * 1e6) })); }
+  if (big[2]) extra.push({ type: "fx", kind: "mist", shape: "rect", x: big[2].x, y: big[2].y, w: big[2].w, h: big[2].h, density: 0.35 });
+  if (big[0]) {
+    const r = big[0], cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    clear(r); objs = d.layers[1].items;
+    extra.push({ type: "light", x: cx, y: cy, radius: 3.4, color: "#8fb8ff", anim: "pulse" }, { type: "prop", kind: "altar", x: cx, y: cy, scale: 1.5 });
+    if (r.w >= 5 && r.h >= 5) for (const [x, y] of [[1.1, 1.1], [r.w - 1.1, 1.1], [1.1, r.h - 1.1], [r.w - 1.1, r.h - 1.1]]) extra.push({ type: "prop", kind: "pillar", x: r.x + x, y: r.y + y, scale: 0.9 });
+  }
   objs.push(...extra.map(F.normalizeItem));
   return d;
 }
@@ -267,6 +269,11 @@ function cave(o) {
   const inside = (x, y) => F.floorAt(d, x, y) && F.floorAt(d, x + 0.4, y) && F.floorAt(d, x - 0.4, y) && F.floorAt(d, x, y + 0.4) && F.floorAt(d, x, y - 0.4)
     && Math.hypot(x - camp.x, y - camp.y) > 1.6 && Math.hypot(x - pool.x, y - pool.y) > pool.r;
   props.push(...scatter(R, d, ["stalagmite", "rock", "rubble", "bones", "web"], Math.round(n * 2.2), inside, { scale: [0.7, 1.2] }));
+  /* Setas y vetas que brillan en las demás cámaras: sin luz no se vería nada */
+  for (const c of ch) if (c !== camp && c !== pool && R() < 0.7) {
+    const color = R() < 0.5 ? "#7fd8c8" : "#9db4ff", x = c.x + (R() - 0.5) * c.r, y = c.y + (R() - 0.5) * c.r;
+    if (inside(x, y)) props.push({ type: "prop", kind: "mushrooms", x, y, scale: 0.9, color: color === "#7fd8c8" ? "#7f9f98" : "#8a90a8", tone: 0.5 }, { type: "light", x, y, radius: 3.6, color, anim: "pulse" });
+  }
   put(d, "Objetos", props);
   return d;
 }
@@ -280,27 +287,30 @@ function castle(o) {
   const towers = [[rect.x, rect.y], [rect.x + rect.w, rect.y], [rect.x, rect.y + rect.h], [rect.x + rect.w, rect.y + rect.h]];
   put(d, "Suelo y paredes", towers.map(([x, y]) => ({ type: "floor", shape: "ellipse", x: x - 2, y: y - 2, w: 4, h: 4, mat: "flagstone" })));
   const { rooms, doors, front } = building(R, d, { rect, min: 4, kind: "castle" });
-  const take = furnisher(R, doorCells(doors));
+  const take = F.furnisher(R, d, doors);
   const props = [], lights = [];
-  const torch = (x, y, rot) => { props.push({ type: "prop", kind: "torch", x, y, rot }); lights.push({ type: "light", x, y, radius: 3.5, color: "#ffb15a", anim: "fire" }); };
+  const torch = (x, y, rot) => { props.push({ type: "prop", kind: "torch", x, y, rot }); lights.push({ type: "light", x, y, radius: 4.5, color: "#ffb15a", anim: "fire" }); };
   rooms.forEach((r, i) => {
-    const add = (k, opt) => { const p = take(r, k, opt); if (p) props.push(p); return p; };
+    const add = (k, opt) => { const list = take(r, k, opt); props.push(...list); return list[0]; };
     if (i === 0) {
       /* El salón del trono: alfombra hasta el trono, columnas y estandartes */
       const cx = r.x + r.w / 2;
       put(d, "Suelo y paredes", [{ type: "floor", shape: "rect", x: Math.floor(cx) - 1, y: r.y + 1, w: 2, h: Math.max(1, r.h - 1), mat: "carpet" }]);
-      props.push({ type: "prop", kind: "throne", x: Math.floor(cx), y: r.y + 0.6, rot: 0, scale: 1.2 });
+      props.push({ type: "prop", kind: "throne", x: Math.floor(cx), y: r.y + 1, rot: 0, scale: 1.4 });
       for (let y = r.y + 2; y < r.y + r.h - 1; y += 2) for (const x of [r.x + 1.5, r.x + r.w - 1.5]) if (r.w >= 6) props.push({ type: "prop", kind: "pillar", x, y: y + 0.5 });
-      for (const x of [Math.floor(cx) - 2, Math.floor(cx) + 2]) props.push({ type: "prop", kind: "banner", x: x + 0.5, y: r.y + 0.4 }, { type: "prop", kind: "brazier", x: x + 0.5, y: r.y + 1.5 });
-      torch(r.x + 0.3, r.y + r.h / 2, 90); torch(r.x + r.w - 0.3, r.y + r.h / 2, 270);
+      for (const x of [Math.floor(cx) - 2, Math.floor(cx) + 2]) props.push({ type: "prop", kind: "banner", x: x + 0.5, y: r.y + 0.75 }, { type: "prop", kind: "brazier", x: x + 0.5, y: r.y + 1.5 });
+      torch(r.x + 0.68, r.y + r.h / 2, 90); torch(r.x + r.w - 0.68, r.y + r.h / 2, 270);
     } else {
       const k = ["barracks", "armory", "chapel", "store", "kitchen"][(i - 1) % 5];
-      if (k === "barracks") { for (let n = 0; n < 4; n++) add("bed", { wall: true }); add("chest", { wall: true }); }
-      if (k === "armory") { add("weaponRack", { wall: true }); add("weaponRack", { wall: true }); add("anvil"); add("crate", { wall: true }); }
-      if (k === "chapel") { const a = add("altar", { wall: true }); if (a) lights.push({ type: "light", x: a.x, y: a.y, radius: 2.5, color: "#c9b8ff", anim: "pulse" }); add("statue", { wall: true }); }
-      if (k === "store") for (let n = 0; n < 5; n++) add(R() < 0.5 ? "barrel" : "crate", { wall: true });
-      if (k === "kitchen") { const c = add("fireplace", { wall: true }); if (c) lights.push({ type: "light", x: c.x, y: c.y, radius: 4, color: "#ffb15a", anim: "fire" }); add("table"); add("cauldron"); }
-      if (R() < 0.6) torch(r.x + 0.3, r.y + r.h / 2, 90);
+      if (k === "barracks") { for (let n = 0; n < 4; n++) add("bed", { wall: true, scale: 1.3 }); add("chest", { wall: true, scale: 0.9 }); }
+      if (k === "armory") { add("weaponRack", { wall: true, scale: 1.3 }); add("weaponRack", { wall: true, scale: 1.3 }); add("anvil", { margin: 0.4 }); add("crate", { wall: true, scale: 0.85 }); }
+      if (k === "chapel") {
+        const a = add("altar", { wall: true, scale: 1.4 }); if (a) lights.push({ type: "light", x: a.x, y: a.y, radius: 3, color: "#c9b8ff", anim: "pulse" });
+        add("statue", { wall: true, scale: 1.2 }); add("bench", { scale: 1.3 }); add("bench", { scale: 1.3 });
+      }
+      if (k === "store") for (let n = 0; n < 7; n++) add(["barrel", "crate", "sacks"][Math.floor(R() * 3)], { wall: true, scale: 0.85 });
+      if (k === "kitchen") { const c = add("fireplace", { wall: true, scale: 1.5 }); if (c) lights.push({ type: "light", x: c.x, y: c.y, radius: 4, color: "#ffb15a", anim: "fire" }); add("table", { scale: 1.5 }); add("cauldron", { wall: true, scale: 0.9 }); }
+      if (R() < 0.75 && take({ x: r.x, y: r.y + r.h / 2 - 0.5, w: 1.2, h: 1 }, "candelabra", { wall: false }).length) torch(r.x + 0.68, r.y + r.h / 2, 90);
     }
   });
   for (const [x, y] of towers) props.push({ type: "prop", kind: "spiralStairs", x, y, scale: 1.2 });
@@ -308,7 +318,7 @@ function castle(o) {
   const road = [[front.x1 + 1, front.y1], [front.x1 + 1 + (R() - 0.5) * 2, o.rows + 1]];
   put(d, "Suelo y paredes", [{ type: "path", points: road, width: 2.2, mat: "cobble" }]);
   const keep = (x, y, s) => x > rect.x - 3 - s / 2 && x < rect.x + rect.w + 3 + s / 2 && y > rect.y - 3 - s / 2 && y < rect.y + rect.h + 3 + s / 2;
-  put(d, "Objetos", scatter(R, d, ["tree", "bush", "rock"], Math.round(o.cols * o.rows / 60), (x, y, s) => !keep(x, y, s) && lineDist(x, y, road) > 1.8, { scale: [1, 2] }));
+  put(d, "Objetos", scatter(R, d, ["tree", "bush", "rock", "grassTuft", "flowers"], Math.round(o.cols * o.rows / 30), (x, y, s) => !keep(x, y, s) && lineDist(x, y, road) > 1.8, { scale: [1, 2] }));
   return d;
 }
 
@@ -328,7 +338,7 @@ function ship(o) {
     { type: "light", x: x0 + 0.7, y: cy - B / 2 + 1.1, radius: 3, color: "#ffd27a", anim: "fire" }, { type: "light", x: x0 + 0.7, y: cy + B / 2 - 1.1, radius: 3, color: "#ffd27a", anim: "fire" }
   ];
   for (let x = x0 + 3; x < x0 + L * 0.75; x += 2.5) {
-    props.push({ type: "prop", kind: "cannon", x, y: cy - B / 2 + 0.9, rot: 270 }, { type: "prop", kind: "cannon", x, y: cy + B / 2 - 0.9, rot: 90 });
+    props.push({ type: "prop", kind: "cannon", x, y: cy - B / 2 + 1, rot: 270, scale: 1.5 }, { type: "prop", kind: "cannon", x, y: cy + B / 2 - 1, rot: 90, scale: 1.5 });
   }
   for (let k = 0; k < 5; k++) props.push({ type: "prop", kind: R() < 0.5 ? "barrel" : "crate", x: x0 + 2.4 + R() * 1.6, y: cy - 1 + R() * 2, rot: Math.floor(R() * 4) * 90, scale: 0.9 });
   props.push({ type: "prop", kind: "boat", x: x0 + L * 0.5, y: Math.min(o.rows - 1.2, cy + B / 2 + 1.6), rot: 90, scale: 2 });
@@ -373,7 +383,7 @@ function coast(o) {
   const ys = []; for (let y = -1; y <= o.rows + 1; y += 1.5) ys.push(y);
   const r2 = v => Math.round(v * 100) / 100;
   put(d, "Terreno", [{ type: "area", shape: "poly", smooth: true, mat: "sand", points: [...ys.map(y => [r2(shore(y) - 3.6 - Math.sin(y * 0.5) * 0.8), y]), ...ys.slice().reverse().map(y => [r2(shore(y) + 1.5), y])] }]);
-  put(d, "Suelo y paredes", [{ type: "water", shape: "poly", smooth: true, points: [...ys.map(y => [r2(shore(y)), y]), [o.cols + 2, o.rows + 2], [o.cols + 2, -2]] }]);
+  put(d, "Suelo y paredes", [{ type: "water", shape: "poly", smooth: true, points: [...ys.map(y => [r2(shore(y)), y]), [o.cols + 6, o.rows + 8], [o.cols + 14, o.rows / 2], [o.cols + 6, -8]] }]);
   /* El embarcadero, la cabaña del pescador y el sendero entre los dos */
   const py = Math.round(o.rows * (0.35 + R() * 0.3));
   const pier = [[r2(shore(py) - 1.5), py + 0.5], [r2(Math.min(o.cols - 1, shore(py) + 6)), py + 0.5]];
@@ -385,8 +395,8 @@ function coast(o) {
     { type: "path", points: pier, width: 1.5, mat: "planks" }
   ]);
   const props = [
-    { type: "prop", kind: "bed", x: hx + 0.5, y: hy + 1, rot: 270 }, { type: "prop", kind: "table", x: hx + 2.5, y: hy + 2.5 }, { type: "prop", kind: "barrel", x: hx + 4.5, y: hy + 0.5 },
-    { type: "prop", kind: "fireplace", x: hx + 2.5, y: hy + 3.6, rot: 180 }, { type: "light", x: hx + 2.5, y: hy + 3.3, radius: 3, color: "#ffb15a", anim: "fire" },
+    { type: "prop", kind: "bed", x: hx + 0.95, y: hy + 0.85, rot: 270, scale: 1.3 }, { type: "prop", kind: "table", x: hx + 2.7, y: hy + 1.9, scale: 1.2 }, { type: "prop", kind: "chair", x: hx + 2.7, y: hy + 1.3 }, { type: "prop", kind: "barrel", x: hx + 4.6, y: hy + 0.6, scale: 0.8 }, { type: "prop", kind: "basket", x: hx + 0.6, y: hy + 3.4 },
+    { type: "prop", kind: "fireplace", x: hx + 2.5, y: hy + 3.4, rot: 180, scale: 1.3 }, { type: "light", x: hx + 2.5, y: hy + 3.3, radius: 3, color: "#ffb15a", anim: "fire" },
     { type: "prop", kind: "boat", x: pier[1][0] - 1, y: py + 1.9, rot: 90, scale: 2 }, { type: "prop", kind: "crate", x: pier[0][0] + 1.5, y: py + 0.5 }
   ];
   const house = (x, y, s) => x > hx - 1 - s / 2 && x < hx + 6 + s / 2 && y > hy - 1 - s / 2 && y < hy + 5 + s / 2;
@@ -394,7 +404,7 @@ function coast(o) {
   const land = (x, y, s) => x < shore(y) - 4.5 - s / 2 && !house(x, y, s) && Math.abs(y - py) > 1.5;
   const beach = (x, y) => x > shore(y) - 3.4 && x < shore(y) - 0.6 && Math.abs(y - py - 0.5) > 1.6;
   const sea2 = (x, y, s) => x > shore(y) + 1.5 + s / 2 && Math.abs(y - py - 0.5) > 2.2;
-  props.push(...scatter(R, d, ["tree", "bush", "flowers"], Math.round(o.rows * mid / 22), land, { scale: [1, 2.2], taken }), ...scatter(R, d, ["palm", "rock"], Math.round(o.rows / 3), beach, { scale: [1, 1.6], taken }),
+  props.push(...scatter(R, d, ["tree", "bush", "flowers", "grassTuft"], Math.round(o.rows * mid / 14), land, { scale: [1, 2.6], gap: 1, taken }), ...scatter(R, d, ["palm", "rock"], Math.round(o.rows / 3), beach, { scale: [1.2, 2.2], taken }),
     ...scatter(R, d, ["rock"], Math.round(o.rows / 4), sea2, { scale: [0.8, 1.6], taken }));
   put(d, "Objetos", props);
   return d;
@@ -420,8 +430,8 @@ function meadow(o) {
   const ok = (x, y, s) => lineDist(x, y, river) > w / 2 + 0.5 + s / 2 && lineDist(x, y, road) > 1.3 + s / 2;
   const taken = [];
   put(d, "Objetos", [
-    ...scatter(R, d, ["tree"], Math.round(o.cols * o.rows / 55), ok, { scale: [1.4, 2.6], gap: 1.6, taken }),
-    ...scatter(R, d, ["bush", "flowers", "flowers", "rock"], Math.round(o.cols * o.rows / 30), ok, { scale: [0.8, 1.3], taken }),
+    ...scatter(R, d, ["tree"], Math.round(o.cols * o.rows / 45), ok, { scale: [2.4, 4], gap: 1.1, taken }),
+    ...scatter(R, d, ["bush", "flowers", "flowers", "rock", "grassTuft", "grassTuft"], Math.round(o.cols * o.rows / 14), ok, { scale: [0.8, 1.3], taken }),
     ...scatter(R, d, ["reeds"], 6, (x, y) => { const dd = lineDist(x, y, river); return dd > w / 2 && dd < w / 2 + 0.9 && lineDist(x, y, road) > 2; }, { taken })
   ]);
   return d;
@@ -445,8 +455,8 @@ function forest(o) {
   const clear = (x, y, s) => Math.hypot((x - cx) / (cw / 2 + 0.5), (y - cy) / (chh / 2 + 0.5)) > 1 + s * 0.05;
   const ok = (x, y, s) => clear(x, y, s) && lineDist(x, y, path) > 1.1 + s / 2 && (!stream || lineDist(x, y, stream) > 1 + s / 2);
   const taken = props.filter(p => p.type === "prop").map(p => ({ ...p, scale: 1.4 }));
-  props.push(...scatter(R, d, ["tree", "tree", "tree", "deadTree"], Math.round(o.cols * o.rows / 22), ok, { scale: [1.3, 2.6], gap: 1.25, taken }),
-    ...scatter(R, d, ["bush", "rock", "log", "flowers"], Math.round(o.cols * o.rows / 40), ok, { scale: [0.8, 1.2], taken }));
+  props.push(...scatter(R, d, ["tree", "tree", "tree", "tree", "deadTree"], Math.round(o.cols * o.rows / 20), ok, { scale: [2.2, 4], gap: 0.95, taken }),
+    ...scatter(R, d, ["bush", "rock", "log", "flowers", "fern", "fern", "mushrooms", "grassTuft"], Math.round(o.cols * o.rows / 12), ok, { scale: [0.7, 1.2], gap: 0.8, taken: [] }));
   if (R() < 0.7) props.push({ type: "fx", kind: "mist", shape: "ellipse", x: R() * o.cols * 0.6, y: R() * o.rows * 0.5, w: o.cols * 0.4, h: o.rows * 0.4, density: 0.35 });
   put(d, "Objetos", props);
   return d;
@@ -470,11 +480,11 @@ function swamp(o) {
   const taken = [];
   const props = [
     ...scatter(R, d, ["reeds"], pools.length * 2, (x, y) => inPool(x, y, 0.8) && !inPool(x, y, -0.6) && lineDist(x, y, walk) > 1, { taken }),
-    ...scatter(R, d, ["deadTree", "deadTree", "tree", "bush"], Math.round(o.cols * o.rows / 40), (x, y, s) => !inPool(x, y, 0.5) && lineDist(x, y, walk) > 1 + s / 2, { scale: [1, 2], taken })
+    ...scatter(R, d, ["deadTree", "tree", "tree", "bush", "grassTuft"], Math.round(o.cols * o.rows / 24), (x, y, s) => !inPool(x, y, 0.5) && lineDist(x, y, walk) > 1 + s / 2, { scale: [1.8, 3.4], gap: 0.9, taken })
   ];
   const lamp = walk[Math.floor(walk.length / 2)];
   props.push({ type: "prop", kind: "lantern", x: lamp[0], y: lamp[1] - 0.9 }, { type: "light", x: lamp[0], y: lamp[1] - 0.9, radius: 3, color: "#c8ff8a", anim: "fire" });
-  for (let k = 0; k < 3; k++) props.push({ type: "fx", kind: k ? "mist" : "fog", shape: "ellipse", x: R() * o.cols * 0.7, y: R() * o.rows * 0.7, w: o.cols * (0.3 + R() * 0.3), h: o.rows * (0.3 + R() * 0.3), density: 0.45 });
+  for (let k = 0; k < 3; k++) props.push({ type: "fx", kind: k ? "mist" : "fog", shape: "ellipse", x: R() * o.cols * 0.7, y: R() * o.rows * 0.7, w: o.cols * (0.3 + R() * 0.3), h: o.rows * (0.3 + R() * 0.3), density: 0.3 });
   put(d, "Objetos", props);
   return d;
 }

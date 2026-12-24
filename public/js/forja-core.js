@@ -50,35 +50,38 @@ const fbm = (x, y, seed) => noise2(x, y, seed) * 0.65 + noise2(x * 2.3, y * 2.3,
    floorMat  el suelo de las salas ("" liso con motas, o un material)
    pathMat   de qué son los caminos nuevos
    waterMotion  cómo se mueve el agua: quieta, mar (con marea) o pantano
-   wallInner    segundo color de las paredes (piedra o madera a dos tonos) */
-const FLAT = { ground: "", floorMat: "", pathMat: "", waterMotion: "still", wallInner: "", wallMat: "" };
+   wallMat      de qué son los muros en un plano realista: piedra, madera o roca
+   real         pintado como un lugar (forja-real.js) o como un plano a tinta
+   depths       lo de fuera de las salas es roca que se pierde en lo negro */
+const FLAT = { ground: "", floorMat: "", pathMat: "", waterMotion: "still", wallMat: "", real: false, depths: false };
+const REAL = { ...FLAT, real: true };
 export const STYLES = {
   pergamino: { ...FLAT, name: "Pergamino", bg: "#efe6d0", floor: "#fbf6ea", wall: "#2b2116", wallWidth: 0.16, hatch: true, hatchColor: "#2b2116", hatchWidth: 0.9,
     shadow: true, grid: "floor", gridColor: "#2b2116", gridAlpha: 0.18, texture: 0.05, water: "#a9c7d6", text: "#2b2116", font: "Georgia, serif" },
-  mazmorra: { ...FLAT, wallMat: "stone", floorMat: "flagstone", pathMat: "cobble", wallInner: "#4a4842", name: "Mazmorra", bg: "#15161a", floor: "#5a5751", wall: "#0d0d0f", wallWidth: 0.22, hatch: false, hatchColor: "#000000", hatchWidth: 0.8,
-    shadow: true, grid: "floor", gridColor: "#000000", gridAlpha: 0.28, texture: 0.12, water: "#2f5566", text: "#e8dcc0", font: "Georgia, serif" },
-  cueva: { ...FLAT, ground: "rock", floorMat: "cave", pathMat: "dirt", name: "Cueva", bg: "#2a2119", floor: "#8a7457", wall: "#1a120b", wallWidth: 0.18, hatch: true, hatchColor: "#120c07", hatchWidth: 1.1,
-    shadow: true, grid: "floor", gridColor: "#1a120b", gridAlpha: 0.2, texture: 0.14, water: "#3d6a78", text: "#f1e3c4", font: "Georgia, serif" },
+  mazmorra: { ...REAL, wallMat: "stone", depths: true, ground: "rock", floorMat: "flagstone", pathMat: "cobble", name: "Mazmorra", bg: "#15161a", floor: "#5a5751", wall: "#0d0d0f", wallWidth: 0.3, hatch: false, hatchColor: "#000000", hatchWidth: 0.8,
+    shadow: true, grid: "floor", gridColor: "#000000", gridAlpha: 0.2, texture: 0.12, water: "#2b5a60", text: "#e8dcc0", font: "Georgia, serif" },
+  cueva: { ...REAL, wallMat: "rock", depths: true, ground: "rock", floorMat: "cave", pathMat: "dirt", name: "Cueva", bg: "#2a2119", floor: "#8a7457", wall: "#1a120b", wallWidth: 0.24, hatch: false, hatchColor: "#120c07", hatchWidth: 1.1,
+    shadow: true, grid: "floor", gridColor: "#1a120b", gridAlpha: 0.16, texture: 0.14, water: "#2a5f68", text: "#f1e3c4", font: "Georgia, serif" },
   tinta: { ...FLAT, name: "Tinta", bg: "#ffffff", floor: "#ffffff", wall: "#000000", wallWidth: 0.14, hatch: true, hatchColor: "#000000", hatchWidth: 1.2,
     shadow: false, grid: "floor", gridColor: "#000000", gridAlpha: 0.22, texture: 0, water: "#cfe3ee", text: "#000000", font: "Georgia, serif" },
   plano: { ...FLAT, name: "Plano azul", bg: "#1b3a63", floor: "#24497a", wall: "#e9f2ff", wallWidth: 0.1, hatch: false, hatchColor: "#e9f2ff", hatchWidth: 0.8,
     shadow: false, grid: "all", gridColor: "#e9f2ff", gridAlpha: 0.22, texture: 0, water: "#3a6ea8", text: "#e9f2ff", font: "Courier New, monospace" },
-  bosque: { ...FLAT, wallMat: "wood", ground: "forest", floorMat: "planks", pathMat: "dirt", wallInner: "#7a5a3a", name: "Bosque", bg: "#3f5a31", floor: "#b39b72", wall: "#3a2a18", wallWidth: 0.16, hatch: false, hatchColor: "#24361d", hatchWidth: 0.8,
-    shadow: true, grid: "all", gridColor: "#1d2a16", gridAlpha: 0.14, texture: 0.16, water: "#4a7f95", text: "#f5ecd6", font: "Georgia, serif" },
-  casa: { ...FLAT, wallMat: "wood", ground: "grass", floorMat: "planks", pathMat: "dirt", wallInner: "#8a6a48", name: "Casa y taberna", bg: "#5f8a3c", floor: "#a77b4c", wall: "#2b1d12", wallWidth: 0.24, hatch: false, hatchColor: "#2b1d12", hatchWidth: 0.8,
-    shadow: true, grid: "all", gridColor: "#1d1409", gridAlpha: 0.12, texture: 0.1, water: "#4a7f95", text: "#f5ecd6", font: "Georgia, serif" },
-  castillo: { ...FLAT, wallMat: "stone", ground: "grass", floorMat: "tiles", pathMat: "cobble", wallInner: "#7c776e", name: "Castillo", bg: "#5f8a3c", floor: "#b8b1a3", wall: "#262422", wallWidth: 0.34, hatch: false, hatchColor: "#262422", hatchWidth: 0.8,
-    shadow: true, grid: "all", gridColor: "#1a1917", gridAlpha: 0.14, texture: 0.08, water: "#3f6f84", text: "#f5ecd6", font: "Georgia, serif" },
-  barco: { ...FLAT, wallMat: "wood", ground: "water", floorMat: "deck", pathMat: "planks", waterMotion: "sea", wallInner: "#8a5a32", name: "Barco y mar", bg: "#2f6680", floor: "#9c8466", wall: "#3a2414", wallWidth: 0.16, hatch: false, hatchColor: "#1d3a4a", hatchWidth: 0.8,
-    shadow: true, grid: "all", gridColor: "#0f2a38", gridAlpha: 0.12, texture: 0.06, water: "#2f6f8c", text: "#f5ecd6", font: "Georgia, serif" },
-  costa: { ...FLAT, wallMat: "wood", ground: "grass", floorMat: "planks", pathMat: "sand", waterMotion: "sea", wallInner: "#8a6a48", name: "Costa", bg: "#5f8a3c", floor: "#a77b4c", wall: "#2b1d12", wallWidth: 0.2, hatch: false, hatchColor: "#2b1d12", hatchWidth: 0.8,
-    shadow: true, grid: "all", gridColor: "#1d2a16", gridAlpha: 0.12, texture: 0.08, water: "#3a86a3", text: "#f5ecd6", font: "Georgia, serif" },
-  pradera: { ...FLAT, wallMat: "wood", ground: "grass", floorMat: "planks", pathMat: "dirt", wallInner: "#8a6a48", name: "Pradera", bg: "#6a9440", floor: "#a77b4c", wall: "#2b1d12", wallWidth: 0.2, hatch: false, hatchColor: "#2b1d12", hatchWidth: 0.8,
-    shadow: true, grid: "all", gridColor: "#1d2a16", gridAlpha: 0.12, texture: 0.08, water: "#4a8aa6", text: "#f5ecd6", font: "Georgia, serif" },
-  volcan: { ...FLAT, wallMat: "stone", ground: "basalt", floorMat: "basalt", pathMat: "ash", waterMotion: "still", wallInner: "#4a4440", name: "Volcán", bg: "#2c2a29", floor: "#3a3532", wall: "#141110", wallWidth: 0.22, hatch: false, hatchColor: "#141110", hatchWidth: 0.8,
+  bosque: { ...REAL, wallMat: "wood", ground: "forest", floorMat: "planks", pathMat: "dirt", name: "Bosque", bg: "#3f5a31", floor: "#b39b72", wall: "#3a2a18", wallWidth: 0.2, hatch: false, hatchColor: "#24361d", hatchWidth: 0.8,
+    shadow: true, grid: "all", gridColor: "#1d2a16", gridAlpha: 0.14, texture: 0.16, water: "#3a6468", text: "#f5ecd6", font: "Georgia, serif" },
+  casa: { ...REAL, wallMat: "wood", ground: "grass", floorMat: "planks", pathMat: "dirt", name: "Casa y taberna", bg: "#5f8a3c", floor: "#a77b4c", wall: "#2b1d12", wallWidth: 0.22, hatch: false, hatchColor: "#2b1d12", hatchWidth: 0.8,
+    shadow: true, grid: "all", gridColor: "#1d1409", gridAlpha: 0.12, texture: 0.1, water: "#3a6468", text: "#f5ecd6", font: "Georgia, serif" },
+  castillo: { ...REAL, wallMat: "stone", ground: "grass", floorMat: "tiles", pathMat: "cobble", name: "Castillo", bg: "#5f8a3c", floor: "#b8b1a3", wall: "#262422", wallWidth: 0.42, hatch: false, hatchColor: "#262422", hatchWidth: 0.8,
+    shadow: true, grid: "all", gridColor: "#1a1917", gridAlpha: 0.14, texture: 0.08, water: "#35606a", text: "#f5ecd6", font: "Georgia, serif" },
+  barco: { ...REAL, wallMat: "wood", ground: "water", floorMat: "deck", pathMat: "planks", waterMotion: "sea", name: "Barco y mar", bg: "#2f6680", floor: "#9c8466", wall: "#3a2414", wallWidth: 0.2, hatch: false, hatchColor: "#1d3a4a", hatchWidth: 0.8,
+    shadow: true, grid: "all", gridColor: "#0f2a38", gridAlpha: 0.12, texture: 0.06, water: "#255d74", text: "#f5ecd6", font: "Georgia, serif" },
+  costa: { ...REAL, wallMat: "wood", ground: "grass", floorMat: "planks", pathMat: "sand", waterMotion: "sea", name: "Costa", bg: "#5f8a3c", floor: "#a77b4c", wall: "#2b1d12", wallWidth: 0.2, hatch: false, hatchColor: "#2b1d12", hatchWidth: 0.8,
+    shadow: true, grid: "all", gridColor: "#1d2a16", gridAlpha: 0.12, texture: 0.08, water: "#2a6f82", text: "#f5ecd6", font: "Georgia, serif" },
+  pradera: { ...REAL, wallMat: "wood", ground: "grass", floorMat: "planks", pathMat: "dirt", name: "Pradera", bg: "#6a9440", floor: "#a77b4c", wall: "#2b1d12", wallWidth: 0.2, hatch: false, hatchColor: "#2b1d12", hatchWidth: 0.8,
+    shadow: true, grid: "all", gridColor: "#1d2a16", gridAlpha: 0.12, texture: 0.08, water: "#3d6b70", text: "#f5ecd6", font: "Georgia, serif" },
+  volcan: { ...REAL, wallMat: "stone", ground: "basalt", floorMat: "basalt", pathMat: "ash", waterMotion: "still", name: "Volcán", bg: "#2c2a29", floor: "#3a3532", wall: "#141110", wallWidth: 0.3, hatch: false, hatchColor: "#141110", hatchWidth: 0.8,
     shadow: true, grid: "all", gridColor: "#000000", gridAlpha: 0.16, texture: 0.08, water: "#3f5f6a", text: "#f5ecd6", font: "Georgia, serif" },
-  pantano: { ...FLAT, wallMat: "wood", ground: "mud", floorMat: "planks", pathMat: "planks", waterMotion: "swamp", wallInner: "#5a4a32", name: "Pantano", bg: "#4a4630", floor: "#7d6a4a", wall: "#1f1a10", wallWidth: 0.18, hatch: false, hatchColor: "#1f1a10", hatchWidth: 0.8,
-    shadow: true, grid: "all", gridColor: "#14120a", gridAlpha: 0.14, texture: 0.1, water: "#4d5f3c", text: "#efe6c8", font: "Georgia, serif" }
+  pantano: { ...REAL, wallMat: "wood", ground: "mud", floorMat: "planks", pathMat: "planks", waterMotion: "swamp", name: "Pantano", bg: "#4a4630", floor: "#7d6a4a", wall: "#1f1a10", wallWidth: 0.18, hatch: false, hatchColor: "#1f1a10", hatchWidth: 0.8,
+    shadow: true, grid: "all", gridColor: "#14120a", gridAlpha: 0.14, texture: 0.1, water: "#3a4a2a", text: "#efe6c8", font: "Georgia, serif" }
 };
 /* Materiales: de qué está hecho un suelo, un terreno o un camino. Los dibuja
    forja-draw.js; aquí solo están los nombres y para qué sirve cada uno. */
@@ -106,6 +109,7 @@ export const MATERIALS = {
 export const matsFor = use => Object.entries(MATERIALS).filter(([, m]) => m.for.includes(use)).map(([k, m]) => [k, m.name]);
 const matOk = (v, use) => (MATERIALS[v] && MATERIALS[v].for.includes(use) ? v : "");
 export const FX_AREAS = { fog: "Niebla", mist: "Bruma", smoke: "Humo" };
+export const WALL_MATS = { stone: "Piedra", wood: "Madera", rock: "Roca viva" };
 export const LIGHT_ANIMS = { steady: "Fija", fire: "Fuego (titila)", pulse: "Magia (late)" };
 export const styleOf = d => ({ ...STYLES.pergamino, ...(STYLES[d.style && d.style.preset] || {}), ...((d.style && d.style.custom) || {}) });
 /* El material que de verdad lleva una pieza: el suyo o el del estilo */
@@ -115,7 +119,7 @@ export const pathMatOf = (it, st) => it.mat || "";
 /* ---------- El plano ---------- */
 export const uidF = () => Math.random().toString(36).slice(2, 10);
 
-export function newDesign({ cols = 28, rows = 18, preset = "pergamino", scene = "", atmos } = {}) {
+export function newDesign({ cols = 28, rows = 18, preset = "mazmorra", scene = "", atmos } = {}) {
   return {
     v: DESIGN_VERSION, cols, rows, scene, atmos: normalizeAtmos(atmos),
     style: { preset, custom: {} },
@@ -158,7 +162,7 @@ export function normalizeItem(raw = {}) {
     case "prop":
       return { ...base, kind: String(raw.kind || "barrel").slice(0, 24), x: num(raw.x), y: num(raw.y),
         rot: num(raw.rot) % 360, scale: clampN(num(raw.scale, 1), 0.2, 8), color: /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : "",
-        flip: !!raw.flip };
+        flip: !!raw.flip, tone: clampN(num(raw.tone), -1, 1), alpha: clampN(num(raw.alpha, 1), 0.1, 1) };
     case "text":
       return { ...base, text: String(raw.text || "").slice(0, 120), x: num(raw.x), y: num(raw.y), size: clampN(num(raw.size, 0.7), 0.2, 6),
         color: /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : "", align: ["left", "center", "right"].includes(raw.align) ? raw.align : "center",
@@ -447,10 +451,15 @@ function cross(a, b, c, d) {
 
 /* Una orilla o una zona natural: sin escalones del muestreo. Se simplifica
    sin cuadrar esquinas y se redondea (Chaikin). */
-export function softLoop(loop, eps = 0.09) {
+export function softLoop(loop, eps = 0.09, size = null) {
   if (loop.length < 4) return loop.slice();
   let p = rdp([...loop, loop[0]], eps).slice(0, -1);
   if (p.length < 3) p = loop.slice();
+  /* Lo que toca el borde del plano sigue más allá: si no, al suavizar se
+     redondea la esquina y asoma el terreno */
+  if (size) p = p.map(q => q.map((v, i) => v < 0.1 ? -1 : v > size[i] - 0.1 ? size[i] + 1 : v));
+  /* Los lados largos, a trozos: la curva se queda en la esquina */
+  p = p.flatMap((a, i) => { const b = p[(i + 1) % p.length], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.5); return Array.from({ length: Math.max(1, n) }, (_, k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); });
   for (let k = 0; k < 2; k++) {
     const out = [];
     for (let i = 0; i < p.length; i++) {
@@ -459,6 +468,7 @@ export function softLoop(loop, eps = 0.09) {
     }
     p = out;
   }
+  p = rdp([...p, p[0]], 0.015).slice(0, -1);
   return p.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
 }
 
@@ -470,17 +480,17 @@ export function solve(design) {
   if (s) return s;
   const r = rasterize(design);
   const floorLoops = contours(r.floor, r.W, r.H).map(l => simplifyLoop(l)).filter(l => l.length > 2);
-  const waterLoops = contours(r.water, r.W, r.H).map(l => softLoop(l, 0.17)).filter(l => l.length > 2);
+  const waterLoops = contours(r.water, r.W, r.H).map(l => softLoop(l, 0.17, [design.cols, design.rows])).filter(l => l.length > 2);
   s = { ...r, floorLoops, waterLoops };
   /* La tierra firme (terreno y salas), solo si hace falta: sobre un mar de
      fondo, su contorno es la orilla */
   if (styleOf(design).ground === "water") {
     const both = new Uint8Array(r.W * r.H);
     for (let i = 0; i < both.length; i++) both[i] = (r.floor[i] || r.land[i]) && !r.water[i] ? 1 : 0;
-    s.landLoops = contours(both, r.W, r.H).map(l => softLoop(l, 0.17)).filter(l => l.length > 2);
+    s.landLoops = contours(both, r.W, r.H).map(l => softLoop(l, 0.17, [design.cols, design.rows])).filter(l => l.length > 2);
     /* La orilla de verdad (playa, isla) y el casco de un barco, que solo chapotea */
     for (let i = 0; i < both.length; i++) both[i] = r.land[i] && !r.water[i] && !r.floor[i] ? 1 : 0;
-    s.shoreLoops = contours(both, r.W, r.H).map(l => softLoop(l, 0.17)).filter(l => l.length > 2);
+    s.shoreLoops = contours(both, r.W, r.H).map(l => softLoop(l, 0.17, [design.cols, design.rows])).filter(l => l.length > 2);
   } else { s.landLoops = []; s.shoreLoops = []; }
   solved.set(design, s);
   return s;
@@ -532,27 +542,23 @@ function chunk(line, max = 380) {
 
 const DOOR_TYPE = { door: "door", double: "door", portcullis: "door", open: "doorOpen", arch: null, secret: "wall", window: "window" };
 
+/* Las paredes: el borde del suelo y los muros sueltos, con el hueco de esas
+   puertas ya cortado */
+function wallLines(design, items, doors) {
+  let lines = solve(design).floorLoops.map(l => [...l, l[0]]);
+  for (const it of items) if (it.type === "wall" && it.kind !== "window" && it.points.length > 1) lines.push(it.smooth ? smoothPath(it.points, false, 6) : it.points);
+  for (const d of doors) lines = lines.flatMap(l => cutPolyline(l, [d.x1, d.y1], [d.x2, d.y2]));
+  return lines;
+}
+
 /* Lo que el plano le da a Mesa: muros libres (paredes, puertas, ventanas) y
    las casillas de luz si se quiere. */
 export function toMesa(design, { lights = false } = {}) {
-  const s = solve(design);
-  let lines = s.floorLoops.map(l => [...l, l[0]]);
-  const walls = [];
-  const items = design.layers.filter(l => l.visible).flatMap(l => l.items);
-  for (const it of items) {
-    if (it.type === "wall" && it.points.length > 1) {
-      const p = it.smooth ? smoothPath(it.points, false, 6) : it.points;
-      if (it.kind === "window") walls.push({ type: "window", points: p });
-      else lines.push(p);
-    }
-  }
-  for (const d of items.filter(it => it.type === "door")) {
-    const A = [d.x1, d.y1], B = [d.x2, d.y2];
-    lines = lines.flatMap(l => cutPolyline(l, A, B));
-    const type = DOOR_TYPE[d.kind];
-    if (type) walls.push({ type, points: [A, B] });
-  }
-  for (const l of lines) for (const c of chunk(l)) walls.push({ type: "wall", points: c });
+  const items = design.layers.filter(l => l.visible).flatMap(l => l.items), walls = [];
+  for (const it of items) if (it.type === "wall" && it.kind === "window" && it.points.length > 1) walls.push({ type: "window", points: it.smooth ? smoothPath(it.points, false, 6) : it.points });
+  const doors = items.filter(it => it.type === "door");
+  for (const d of doors) if (DOOR_TYPE[d.kind]) walls.push({ type: DOOR_TYPE[d.kind], points: [[d.x1, d.y1], [d.x2, d.y2]] });
+  for (const l of wallLines(design, items, doors)) for (const c of chunk(l)) walls.push({ type: "wall", points: c });
   const cells = {};
   if (lights) {
     for (const it of items.filter(i => i.type === "light")) {
@@ -566,17 +572,73 @@ export function toMesa(design, { lights = false } = {}) {
   return { walls, cells };
 }
 
+/* ---------- Hasta dónde llega una luz ----------
+   Lo que se ve desde (x, y) a r casillas, con los muros y las puertas
+   cerradas por medio (por una ventana o un vano sí pasa). Es un polígono, o
+   null si no hay nada que la pare. Una puerta secreta es pared, como en los
+   muros que se dan a Mesa: la luz no la delata. */
+const lightWalls = new WeakMap();
+function wallsForLight(design) {
+  let segs = lightWalls.get(design);
+  if (segs) return segs;
+  /* Solo se cortan los huecos por los que pasa: junto a una puerta cerrada el
+     muro sigue entero y no queda rendija */
+  const items = design.layers.filter(l => l.visible).flatMap(l => l.items), doors = items.filter(it => it.type === "door");
+  const open = d => ["doorOpen", "window"].includes(DOOR_TYPE[d.kind]) || !DOOR_TYPE[d.kind];
+  const lines = [...wallLines(design, items, doors.filter(open)), ...doors.filter(d => !open(d)).map(d => [[d.x1, d.y1], [d.x2, d.y2]])];
+  segs = lines.flatMap(p => p.slice(1).map((q, i) => [p[i], q]));
+  lightWalls.set(design, segs);
+  return segs;
+}
+export function lightPoly(design, x, y, r, max = Infinity) {
+  const segs = wallsForLight(design).filter(([a, b]) => segDist(x, y, a, b) < r);
+  if (!segs.length) return null;
+  /* Una luz pegada al muro (una chimenea, un farol colgado) alumbra desde el
+     lado de la sala */
+  for (const [a, b] of segs) {
+    if (segDist(x, y, a, b) > 0.1) continue;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L * 0.2, ny = (b[0] - a[0]) / L * 0.2;
+    const k = floorAt(design, x + nx, y + ny) ? 1 : -1;
+    x += nx * k; y += ny * k;
+    break;
+  }
+  const angles = [];
+  for (let i = 0; i < 48; i++) angles.push(i / 48 * Math.PI * 2 - Math.PI);
+  for (const s of segs) for (const [px, py] of s) {
+    if (Math.hypot(px - x, py - y) > r) continue;
+    const a = Math.atan2(py - y, px - x);
+    angles.push(a - 1e-4, a, a + 1e-4);
+  }
+  angles.sort((a, b) => a - b);
+  let poly = angles.map(a => {
+    const dx = Math.cos(a), dy = Math.sin(a);
+    let best = r;
+    for (const [p, q] of segs) {
+      const ex = q[0] - p[0], ey = q[1] - p[1], den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((p[0] - x) * ey - (p[1] - y) * ex) / den, u = ((p[0] - x) * dy - (p[1] - y) * dx) / den;
+      if (t > 0 && t < best && u >= -1e-6 && u <= 1 + 1e-6) best = t;
+    }
+    return [x + dx * best, y + dy * best];
+  });
+  for (let eps = 0.02; eps < 1; eps *= 1.6) {
+    poly = rdp([...poly, poly[0]], eps).slice(0, -1);
+    if (poly.length <= max) break;
+  }
+  return poly.map(([a, b]) => [Math.round(a * 100) / 100, Math.round(b * 100) / 100]);
+}
+
 /* ---------- Efectos animados ----------
    Lo que se mueve en el plano, en el formato de mapfx.js: el agua y la
    marea, los ríos, el fuego de los objetos que arden y de las luces que
    titilan, y las zonas de niebla, bruma o humo. */
-const FIRE_PROPS = { torch: [0.5, 1.4, -0.14], brazier: [0.8, 1.8, 0], campfire: [1, 2.2, 0], chandelier: [0, 1.6, 0], fireplace: [0.7, 2.4, 0.12], lantern: [0, 1.2, 0] };
+const FIRE_PROPS = { torch: [0.4, 1.4, -0.14], brazier: [0.7, 1.8, 0], campfire: [0.9, 2.2, 0], chandelier: [0, 1.6, 0], candelabra: [0, 1.3, 0], fireplace: [0.6, 2.4, 0.12], lantern: [0, 1.2, 0] };
 
 /* Un contorno, sin los tramos que van por el borde del plano: allí no hay
    orilla, se acaba el dibujo */
 export function shoreLines(loops, cols, rows, tol = 0.2) {
-  const onEdge = (a, b) => (Math.abs(a[0]) < tol && Math.abs(b[0]) < tol) || (Math.abs(a[1]) < tol && Math.abs(b[1]) < tol)
-    || (Math.abs(a[0] - cols) < tol && Math.abs(b[0] - cols) < tol) || (Math.abs(a[1] - rows) < tol && Math.abs(b[1] - rows) < tol);
+  const onEdge = (a, b) => (a[0] < tol && b[0] < tol) || (a[1] < tol && b[1] < tol)
+    || (a[0] > cols - tol && b[0] > cols - tol) || (a[1] > rows - tol && b[1] > rows - tol);
   const out = [];
   for (const loop of loops) {
     const n = loop.length;
@@ -593,6 +655,22 @@ export function shoreLines(loops, cols, rows, tol = 0.2) {
     if (cur.length > 1) out.push(cur);
   }
   return out;
+}
+
+/* Lo que va a ras de suelo: el agua lo cubre */
+const UNDERFOOT = new Set(["rug", "web", "x", "flowers", "grassTuft", "reeds", "fern", "pit", "trapdoor", "stairsDown", "mast", "chandelier"]);
+/* La silueta de un objeto, más o menos: la barca, su casco; lo demás, un óvalo */
+const HULL = [[0, -0.5], [0.13, -0.36], [0.22, -0.14], [0.23, 0.14], [0.17, 0.46], [-0.17, 0.46], [-0.23, 0.14], [-0.22, -0.14], [-0.13, -0.36]];
+const ROUND = Array.from({ length: 12 }, (_, i) => [Math.cos(i / 12 * Math.PI * 2) * 0.38, Math.sin(i / 12 * Math.PI * 2) * 0.38]);
+function propOutline(it) {
+  const a = (it.rot || 0) * Math.PI / 180, c = Math.cos(a) * it.scale, s = Math.sin(a) * it.scale;
+  return (it.kind === "boat" ? HULL : ROUND).map(([x, y]) => [Math.round((it.x + x * c - y * s) * 100) / 100, Math.round((it.y + x * s + y * c) * 100) / 100]);
+}
+function wetAt(design, x, y) {
+  const s = solve(design), i = Math.floor(x * SUB), j = Math.floor(y * SUB), o = j * s.W + i;
+  if (i < 0 || j < 0 || i >= s.W || j >= s.H) return false;
+  if (s.water[o] || (styleOf(design).ground === "water" && !s.floor[o] && !s.land[o])) return true;
+  return design.layers.some(l => l.visible && l.items.some(it => it.type === "path" && it.mat === "river" && it.points.some((p, k) => k && segDist(x, y, it.points[k - 1], p) < it.width / 2)));
 }
 
 export function fxOf(design) {
@@ -632,6 +710,11 @@ export function fxOf(design) {
     if (it.type === "area" && it.mat === "lava" && it.op !== "cut") lava.push(...itemLoops(it, design.cols, design.rows));
   }
   if (lava.length) out.push({ k: "lava", loops: lava });
+  /* Una barca, una roca o la copa de un árbol quedan por encima del agua */
+  if (out.some(f => f.k === "water") || items.some(it => it.mat === "river")) {
+    const loops = items.filter(it => it.type === "prop" && !UNDERFOOT.has(it.kind)).map(propOutline).filter(l => l.some(([x, y]) => wetAt(design, x, y)));
+    if (loops.length) out.push({ k: "cover", loops });
+  }
   for (const it of items) {
     if (it.type === "path" && it.mat === "river" && it.points.length > 1) out.push({ k: "river", points: it.points, w: it.width, color: st.water });
     if (it.type === "prop" && FIRE_PROPS[it.kind] && FIRE_PROPS[it.kind][1]) {
@@ -639,16 +722,19 @@ export function fxOf(design) {
       out.push({ k: "fire", x: it.x - Math.sin(a) * oy, y: it.y + Math.cos(a) * oy, r: glow * Math.sqrt(it.scale), s: flame * it.scale, color: "#ffb057" });
     }
     if (it.type === "light" && it.anim === "fire") out.push({ k: "fire", x: it.x, y: it.y, r: it.radius, s: 0, color: it.color });
+    if (it.type === "light" && it.anim === "steady") out.push({ k: "lamp", x: it.x, y: it.y, r: it.radius, color: it.color });
     if (it.type === "light" && it.anim === "pulse") out.push({ k: "pulse", x: it.x, y: it.y, r: it.radius, color: it.color });
     if (it.type === "fx") out.push({ k: it.kind, shape: it.shape, x: it.x, y: it.y, w: it.w, h: it.h, d: it.density, v: it.speed,
       color: it.color || (it.kind === "smoke" ? "#6f6a66" : it.kind === "mist" ? "#c9d6e3" : "#dfe4ea") });
   }
-  /* La luz de lo que está dentro de una sala no sale de ella */
-  if (s.floorLoops.length) {
-    let any = false;
-    for (const f of out) if ((f.k === "fire" || f.k === "pulse") && floorAt(design, f.x, f.y)) { f.m = 1; any = true; }
-    if (any) out.push({ k: "mask", loops: s.floorLoops });
+  /* La luz se para en los muros. m avisa de que nace dentro de una sala: es
+     lo que recortan los aparatos que no conocen el polígono */
+  for (const f of out) if (f.k === "fire" || f.k === "pulse" || f.k === "lamp") {
+    if (floorAt(design, f.x, f.y)) f.m = 1;
+    const poly = lightPoly(design, f.x, f.y, f.r * 1.15, 72);
+    if (poly) f.p = poly;
   }
+  if (out.some(f => f.m)) out.push({ k: "mask", loops: s.floorLoops });
   return out;
 }
 
@@ -666,6 +752,48 @@ export function fxCells(design) {
   }
   return cells;
 }
+
+/* ---------- Amueblar una sala ----------
+   Lo que ocupa cada mueble a tamaño 1, en casillas: ancho y fondo. */
+const BODY = {
+  table: [1, 0.62], roundTable: [0.9, 0.9], bed: [0.76, 1.02], bookshelf: [0.96, 0.6], cabinet: [0.98, 0.64], fireplace: [1.05, 0.56], counter: [1.05, 0.55],
+  chest: [0.8, 0.6], barrel: [0.74, 0.74], crate: [0.74, 0.74], weaponRack: [0.92, 0.8], altar: [1, 0.6], statue: [0.72, 0.66], throne: [0.62, 0.86],
+  rug: [1.04, 0.68], lantern: [0.3, 0.36], candelabra: [0.46, 0.4], anvil: [0.82, 0.6], cauldron: [0.76, 0.7], bench: [1, 0.42], hayBale: [1, 0.72], sacks: [0.8, 0.76],
+  bones: [0.7, 0.8], stairsUp: [1.02, 1], stairsDown: [1.02, 1], pillar: [0.84, 0.84], brazier: [0.66, 0.66], sarcophagus: [0.66, 1.02], coffin: [0.56, 1]
+};
+/* Coloca muebles sin que se pisen ni tapen una puerta. Con wall, de espaldas
+   a una pared y pegados a ella; si no, por el medio. margin deja sitio
+   alrededor (las sillas de una mesa) y run pone varios en fila. Devuelve la
+   lista de lo que ha puesto: vacía si no cabe. */
+export function furnisher(R, design, doors = []) {
+  const gap = styleOf(design).wallWidth / 2 + 0.13, used = [];
+  for (const d of doors) {
+    const x0 = Math.min(d.x1, d.x2), y0 = Math.min(d.y1, d.y2), w = Math.abs(d.x2 - d.x1), h = Math.abs(d.y2 - d.y1);
+    used.push(w > h ? { x: x0, y: y0 - 1.1, w, h: 2.2 } : { x: x0 - 1.1, y: y0, w: 2.2, h });
+  }
+  const free = b => used.every(u => b.x >= u.x + u.w || b.x + b.w <= u.x || b.y >= u.y + u.h || b.y + b.h <= u.y);
+  const floor = (x, y) => floorAt(design, x, y);
+  return (room, kind, { wall = false, rot, scale = 1, margin = 0.06, run = 1, flat = false } = {}) => {
+    const [bw, bd] = BODY[kind] || [0.8, 0.8];
+    for (let k = 0; k < 60; k++) {
+      const side = Math.floor(R() * 4), turn = wall ? side * 90 : rot !== undefined ? rot : 0, across = turn % 180 !== 0;
+      const w = (across ? bd : bw * run) * scale, h = (across ? bw * run : bd) * scale;
+      const x0 = room.x + gap, y0 = room.y + gap, fx = room.w - gap * 2 - w, fy = room.h - gap * 2 - h;
+      if (fx < 0 || fy < 0) continue;
+      let x = x0 + R() * fx, y = y0 + R() * fy;
+      if (wall) { if (side === 0) y = y0; else if (side === 1) x = x0 + fx; else if (side === 2) y = y0 + fy; else x = x0; }
+      const box = { x: x - margin, y: y - margin, w: w + margin * 2, h: h + margin * 2 }, cx = x + w / 2, cy = y + h / 2;
+      if (!free(box) || ![[x, y], [x + w, y], [x, y + h], [x + w, y + h]].every(p => floor(...p))) continue;
+      if (!flat) used.push(box);
+      return Array.from({ length: run }, (_, i) => {
+        const o = (i - (run - 1) / 2) * bw * scale;
+        return { type: "prop", kind, x: r2(cx + (across ? 0 : o)), y: r2(cy + (across ? o : 0)), rot: turn, scale };
+      });
+    }
+    return [];
+  };
+}
+const r2 = v => Math.round(v * 100) / 100;
 
 /* ---------- Generador de mazmorras ----------
    Salas que no se pisan, unidas por pasillos (árbol mínimo y algún bucle),
@@ -756,20 +884,29 @@ export function generate(opts = {}) {
       }
     }
   }
-  /* Algo dentro: escaleras en la primera y la última sala, y unas cosas por ahí */
+  const d = newDesign({ cols: o.cols, rows: o.rows, preset: opts.preset });
+  d.layers[0].items = [...items, ...doors].map(normalizeItem);
+  /* Algo dentro: escaleras en la primera y la última sala, y cada una de las
+     demás con un uso */
   if (o.props && rooms.length) {
-    const first = rooms[0], last = rooms[rooms.length - 1];
-    props.push({ type: "prop", kind: "stairsDown", x: first.x + 1, y: first.y + 1, rot: 0, scale: 1 });
-    if (rooms.length > 1) props.push({ type: "prop", kind: "stairsUp", x: last.x + last.w - 1, y: last.y + last.h - 1, rot: 180, scale: 1 });
-    const kinds = ["barrel", "crate", "chest", "table", "rubble", "bones", "statue", "pillar", "bookshelf", "brazier"];
-    for (const r of rooms.slice(1, -1)) {
-      if (r.kind !== "square" && r.kind !== "rounded") continue;
-      const n = rint(0, 2);
-      for (let k = 0; k < n; k++) props.push({ type: "prop", kind: kinds[rint(0, kinds.length - 1)], x: r.x + 0.5 + rint(0, r.w - 1), y: r.y + 0.5 + rint(0, r.h - 1), rot: rint(0, 3) * 90, scale: 1 });
+    /* Los pasillos que entran en una sala, como puertas: que no se tapen */
+    const mouths = rooms.flatMap(r => {
+      const out = [];
+      for (let x = r.x; x < r.x + r.w; x++) for (const y of [r.y, r.y + r.h]) if (floorAt(d, x + 0.5, y + (y === r.y ? -0.5 : 0.5))) out.push({ x1: x, y1: y, x2: x + 1, y2: y });
+      for (let y = r.y; y < r.y + r.h; y++) for (const x of [r.x, r.x + r.w]) if (floorAt(d, x + (x === r.x ? -0.5 : 0.5), y + 0.5)) out.push({ x1: x, y1: y, x2: x, y2: y + 1 });
+      return out;
+    });
+    const put = furnisher(R, d, mouths);
+    props.push(...put(rooms[0], "stairsDown", { wall: true }));
+    if (rooms.length > 1) props.push(...put(rooms[rooms.length - 1], "stairsUp", { wall: true }));
+    const USES = [
+      [["barrel", 3, 0.75], ["crate", 3, 0.85], ["sacks", 1, 0.8]], [["sarcophagus", 2, 1.2], ["bones", 2, 0.7]], [["bookshelf", 2, 1.2], ["table", 1, 1.2]],
+      [["weaponRack", 2, 1], ["chest", 1, 0.9]], [["brazier", 1, 0.9], ["statue", 2, 1]], [["bed", 2, 1.2], ["chest", 1, 0.8]]
+    ];
+    for (const r of rooms.slice(1, -1)) for (const [kind, n, scale] of USES[rint(0, USES.length - 1)]) for (let k = 0; k < n; k++) {
+      props.push(...put(r, kind, { wall: !["table", "bones", "brazier"].includes(kind), scale, rot: kind === "bones" ? rint(0, 359) : undefined }));
     }
   }
-  const d = newDesign({ cols: o.cols, rows: o.rows, preset: opts.preset || "pergamino" });
-  d.layers[0].items = [...items, ...doors].map(normalizeItem);
   d.layers[1].items = props.map(normalizeItem);
   return d;
 }

@@ -35,14 +35,14 @@ const VERT = `attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }
 const fragSource = (MAX_LIGHTS, MAX_ZONES) => `
 precision highp float;
 uniform vec2 uRes, uView, uSpan, uGrid;
-uniform sampler2D uMask, uAux, uKind;
+uniform sampler2D uMask, uAux, uKind, uVis, uWave, uLavaTex;
 uniform float uT;
 uniform int uPass;
 uniform float uBase;
 uniform vec3 uAmb, uSky, uFogColor, uWater;
 uniform float uMinLight, uSat, uLights, uSunAmt, uGlow, uRain, uWet, uWind, uFlash, uFog, uSnow, uAsh, uEmbers, uFire, uSmoke, uSea, uLava, uNight, uHasWater;
 uniform vec2 uSun, uWindDir;
-uniform vec4 uL[${MAX_LIGHTS}];
+uniform vec4 uL[${MAX_LIGHTS}];                  // x, y, radio, clase + 10 si es de una sala + 100 por su casilla en uVis
 uniform vec4 uLC[${MAX_LIGHTS}];
 uniform int uNL;
 uniform vec4 uZ[${MAX_ZONES}];
@@ -70,24 +70,35 @@ float fbm3(vec2 p) {
 }
 vec4 over(vec4 dst, vec3 c, float a) { a = clamp(a, 0.0, 1.0); return vec4(c * a + dst.rgb * (1.0 - a), a + dst.a * (1.0 - a)); }
 
-/* Altura del agua: varias ondas de ruido que se mueven con el viento o con
-   la corriente del río. Más mar, más alto y más deprisa. */
-float waves(vec2 p, vec2 flow, float t) {
-  float amp = mix(0.35, 1.0, uSea);
-  vec2 drift = uWindDir * t * mix(0.12, 0.55, uSea);
-  float h = 0.0;
+/* El oleaje: la pendiente (xy) y la espuma (z) de un mar de verdad, en capas
+   a tres tamaños que se cruzan con el viento; en un río, dos fases que se
+   alternan para que la corriente avance sin estirarse. */
+vec3 waves(vec2 p, vec2 flow, float t) {
   if (length(flow) > 0.05) {
-    /* Río: dos fases que se alternan para que el agua avance sin estirarse */
-    float ph = fract(t * 0.35), ph2 = fract(t * 0.35 + 0.5);
-    vec2 f = flow * 1.6;
-    float a1 = fbm3(p * 2.2 - f * ph), a2 = fbm3(p * 2.2 - f * ph2 + 7.3);
-    h = mix(a1, a2, abs(ph - 0.5) * 2.0);
-    return h * 0.8;
+    float ph = fract(t * 0.3), ph2 = fract(t * 0.3 + 0.5);
+    vec2 f = flow * 0.42;
+    vec3 a = texture2D(uWave, p / 3.6 - f * ph).rgb, b = texture2D(uWave, p / 3.6 - f * ph2 + 0.37).rgb;
+    vec3 w = mix(a, b, abs(ph - 0.5) * 2.0);
+    return vec3((w.xy - 0.5) * 1.5, w.z);
   }
-  h += fbm3(p * 0.9 - drift) * 0.6;
-  h += fbm3(p * 2.3 + drift * 1.7 + 3.1) * 0.3;
-  h += noise(p * 6.0 - drift * 3.0) * 0.12;
-  return h * amp;
+  vec2 d = uWindDir * t * mix(0.018, 0.05, uSea);
+  vec3 a = texture2D(uWave, p / 6.0 - d).rgb;
+  vec3 b = texture2D(uWave, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / 3.7 + d.yx * 1.3 + 0.4).rgb;
+  vec3 e = texture2D(uWave, vec2(p.x * 0.6 + p.y * 0.8, p.y * 0.6 - p.x * 0.8) / 15.0 - d * 0.6 + 0.7).rgb;
+  return vec3((a.xy + b.xy * 0.7 + e.xy - 1.35) * mix(0.55, 1.5, uSea), a.z * 0.6 + b.z * 0.5);
+}
+
+/* Cuánto llega de una luz a este punto: la paran los muros. Cada luz tiene su
+   casilla en un mosaico de siluetas (uVis); las que no traen silueta se
+   quedan en su sala. */
+float reach(vec4 L, vec2 dv, float indoor) {
+  float tile = floor(L.w / 100.0), masked = step(10.0, L.w - tile * 100.0);
+  if (tile > 0.5) {
+    vec2 q = clamp(dv / L.z * 0.5 + 0.5, 0.012, 0.988);
+    vec2 cell = vec2(mod(tile - 1.0, 8.0), floor((tile - 1.0) / 8.0));
+    return texture2D(uVis, (cell + q) / vec2(8.0, 6.0)).r;
+  }
+  return masked > 0.5 ? smoothstep(0.3, 0.7, indoor) : 1.0;
 }
 
 void main() {
@@ -117,13 +128,12 @@ void main() {
     for (int i = 0; i < ${MAX_LIGHTS}; i++) {
       if (i >= uNL) break;
       vec4 L = uL[i];
-      float masked = L.w >= 10.0 ? 1.0 : 0.0, kind = L.w - masked * 10.0;
+      float kind = mod(L.w, 10.0);
       float d = length(c - L.xy) / L.z;
       if (d > 1.0) continue;
       float att = (1.0 - d * d) * (1.0 - d * d);
-      float fl = kind < 1.5 ? 0.82 + 0.18 * noise(vec2(t * 7.0 + float(i) * 3.7, float(i))) + 0.06 * sin(t * 23.0 + float(i)) : 0.75 + 0.25 * sin(t * 1.8 + float(i));
-      float inRoom = masked > 0.5 ? smoothstep(0.3, 0.7, indoor) : 1.0;
-      add += uLC[i].rgb * att * fl * inRoom;
+      float fl = kind < 1.5 ? 0.82 + 0.18 * noise(vec2(t * 7.0 + float(i) * 3.7, float(i))) + 0.06 * sin(t * 23.0 + float(i)) : kind < 2.5 ? 0.75 + 0.25 * sin(t * 1.8 + float(i)) : 0.95;
+      add += uLC[i].rgb * att * fl * reach(L, c - L.xy, indoor);
     }
     col += add * uLights;
     /* Relámpago */
@@ -137,7 +147,9 @@ void main() {
     col = mix(col, col * 0.55, lava * 0.6);
     /* El DM ve siempre lo bastante para llevar la partida */
     col = max(col, vec3(uMinLight));
-    gl_FragColor = vec4(min(col, vec3(1.35)), 1.0);
+    /* Si se pasa de blanco se baja entera: recortar cada color por su lado
+       volvía verdosa la luz de las antorchas */
+    gl_FragColor = vec4(col / max(1.0, max(col.r, max(col.g, col.b))), 1.0);
     return;
   }
 
@@ -148,12 +160,12 @@ void main() {
     for (int i = 0; i < ${MAX_LIGHTS}; i++) {
       if (i >= uNL) break;
       vec4 L = uL[i];
-      float masked = L.w >= 10.0 ? 1.0 : 0.0, kind = L.w - masked * 10.0;
+      float kind = mod(L.w, 10.0);
       vec2 dv = c - L.xy;
       float d = length(dv);
       if (d > L.z * 0.7 + 1.0) continue;
-      float inRoom = masked > 0.5 ? smoothstep(0.3, 0.7, indoor) : 1.0;
-      float fl = kind < 1.5 ? 0.8 + 0.2 * noise(vec2(t * 9.0 + float(i) * 5.1, 3.0)) : 0.6 + 0.4 * sin(t * 1.8 + float(i));
+      float inRoom = reach(L, dv, indoor);
+      float fl = kind < 1.5 ? 0.8 + 0.2 * noise(vec2(t * 9.0 + float(i) * 5.1, 3.0)) : kind < 2.5 ? 0.6 + 0.4 * sin(t * 1.8 + float(i)) : 0.9;
       /* Halo, más fuerte con niebla o de noche */
       float halo = exp(-d * d / (L.z * L.z * 0.06)) * (0.18 + 0.4 * uFog) * uGlow;
       col += uLC[i].rgb * halo * fl * inRoom;
@@ -169,14 +181,13 @@ void main() {
         col += fc * flame * 1.25;
       }
     }
-    /* La lava al rojo: grietas que brillan y se mueven con la corriente */
+    /* La lava al rojo: las mismas grietas del plano, que laten y por las que
+       corre el calor en el sentido de la colada */
     if (lava > 0.01) {
-      vec2 lp = c * 1.3 - flow * t * 0.25;
-      float cr = 1.0 - abs(fbm(lp + vec2(t * 0.05, 0.0)) * 2.0 - 1.0);
-      cr = pow(cr, 8.0);
-      float pulse = 0.7 + 0.3 * sin(t * 1.3 + fbm3(c * 0.5) * 6.0);
-      float hot = smoothstep(0.55, 0.75, fbm3(c * 0.35 - flow * t * 0.05 + t * 0.01));
-      col += mix(vec3(0.7, 0.12, 0.02), vec3(1.0, 0.45, 0.08), cr) * lava * (0.12 + 1.1 * cr + 0.35 * hot) * pulse * uLava;
+      vec2 wob = vec2(noise(c * 1.7 + t * 0.35), noise(c * 1.7 - t * 0.3 + 9.0)) - 0.5;
+      vec3 hot = texture2D(uLavaTex, (c + wob * 0.06) / 6.0).rgb;
+      float beat = 0.45 + 0.9 * smoothstep(0.3, 0.75, fbm3(c * 0.55 - flow * t * 0.35 + t * 0.06));
+      col += hot * hot.r * lava * beat * uLava * 0.85;
     }
     col += vec3(1.0, 0.4, 0.1) * aux.b * 0.18 * uLava;
     /* Incendio: manchas de fuego que avanzan por el exterior */
@@ -207,42 +218,40 @@ void main() {
 
   /* El agua */
   if (water > 0.01 && uHasWater > 0.5) {
-    float e = 0.06;
-    float h0 = waves(c, flow, t) * (1.0 - 0.7 * swampK);
-    float hx = waves(c + vec2(e, 0.0), flow, t), hy = waves(c + vec2(0.0, e), flow, t);
-    float ns = 0.22 * (1.0 + uSea * 1.6);
-    vec3 n = normalize(vec3((h0 - hx) / e * ns, (h0 - hy) / e * ns, 1.0));
+    vec3 w = waves(c, flow, t);
+    w.xy *= 1.0 - 0.75 * swampK;
+    vec3 n = normalize(vec3(-w.xy * 1.5, 1.0));
     bool river = length(flow) > 0.05;
-    float deep = river ? 0.45 + 0.3 * smoothstep(0.1, 0.6, depth) : smoothstep(0.15, 0.95, depth);
-    vec3 shallow = mix(uWater, vec3(0.36, 0.48, 0.4), 0.35);
-    vec3 dcol = uWater * mix(0.5, 0.34, uSea) + vec3(0.0, 0.02, 0.03);
+    float deep = river ? smoothstep(0.1, 0.9, depth) : smoothstep(0.15, 0.95, depth);
+    vec3 shallow = mix(uWater * 1.25, vec3(0.3, 0.46, 0.42), 0.35);
+    vec3 dcol = uWater * mix(0.55, 0.42, uSea) + vec3(0.0, 0.015, 0.025);
     vec3 wc = mix(shallow, dcol, deep);
-    /* Luz del cielo y brillo del sol (o de la luna) */
-    vec3 L = normalize(vec3(-uSun, 0.9));
+    /* Luz del cielo y brillo del sol (o de la luna) en la cara de cada ola */
+    vec3 L = normalize(vec3(uSun, 0.9));
     float diff = clamp(dot(n, L), 0.0, 1.0);
-    vec3 R = reflect(-L, n);
-    float spec = pow(clamp(R.z, 0.0, 1.0), 90.0) * uSunAmt * 1.6;
-    float fres = 0.06 + (1.0 - n.z) * 1.4;
-    wc = mix(wc, uSky * 0.9, clamp(fres, 0.0, 0.32)) * (0.82 + 0.28 * diff);
-    wc += spec * mix(vec3(1.0, 0.95, 0.85), vec3(0.7, 0.8, 1.0), uNight);
-    /* Espuma: en la orilla, con la marea; y crestas blancas con temporal */
-    float tide = 0.12 + 0.08 * sin(t * 0.55) * (0.5 + uSea);
-    float band = smoothstep(tide + 0.12, tide, depth) * smoothstep(tide - 0.25, tide - 0.02, depth);
-    float fn = fbm3(c * 3.0 + vec2(t * 0.3, -t * 0.2));
-    /* Un estanque o un lago no rompen en espuma: solo el mar */
-    float foam = river ? 0.0 : band * smoothstep(0.4, 0.7, fn) * (0.45 + 0.55 * uSea) * seaK;
-    /* Crestas blancas: donde la ola está alta; y con temporal, espuma en
-       hilos que arrastra el viento */
-    float crest = smoothstep(0.5, 0.72, h0 / mix(0.35, 1.0, uSea)) * smoothstep(0.55, 0.85, fbm3(c * 1.4 - uWindDir * t * 0.9));
-    foam += crest * smoothstep(0.35, 1.0, uSea) * 0.95 * seaK;
-    vec2 wa2 = vec2(dot(c, uWindDir), dot(c, vec2(-uWindDir.y, uWindDir.x)));
-    foam += smoothstep(0.72, 0.9, fbm3(vec2(wa2.x * 0.35 - t * 0.6, wa2.y * 2.2))) * smoothstep(0.6, 1.0, uSea) * 0.5 * seaK;
-    wc *= 1.0 - 0.25 * smoothstep(0.5, 1.0, uSea);
+    float spec = pow(clamp(dot(n, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0, 1.0), 220.0) * uSunAmt;
+    float fres = clamp((1.0 - n.z) * 1.7, 0.0, 0.5);
+    wc = mix(wc, uSky * 0.85, fres) * (0.55 + 0.6 * diff);
+    wc += spec * 0.7 * mix(vec3(1.0, 0.96, 0.88), vec3(0.7, 0.8, 1.0), uNight);
+    /* En lo somero, la red de luz que dibuja el sol en el fondo */
+    wc += vec3(0.75, 0.9, 0.8) * w.z * w.z * (1.0 - deep) * 0.28 * uSunAmt * (1.0 - swampK);
+    /* Espuma. En la playa, las olas llegan en filas, se rompen y se deshacen
+       en encaje; mar adentro, borregos solo si hay oleaje. */
+    float foam = 0.0;
+    if (!river) {
+      float bend = noise(c * 0.45) * 0.55 + noise(c * 1.6) * 0.14;
+      float row = 1.0 - fract(depth * 1.7 + t * mix(0.09, 0.17, uSea) + bend);
+      float crest = smoothstep(0.62, 0.97, row) * smoothstep(1.0, 0.985, row), wake = smoothstep(0.0, 0.62, row);
+      float surf = (crest * 0.95 + wake * w.z * 0.6) * smoothstep(0.75, 0.1, depth);
+      surf = max(surf, smoothstep(0.16, 0.03, depth) * (0.35 + 0.65 * w.z));
+      foam = surf * (0.6 + 0.4 * uSea) * seaK;
+      float cap = smoothstep(0.45, 1.05, length(w.xy)) * smoothstep(0.35, 0.8, fbm3(c * 0.5 - uWindDir * t * 0.25));
+      foam += cap * w.z * smoothstep(0.35, 1.0, uSea) * 1.3 * seaK;
+    } else foam = w.z * (smoothstep(0.55, 0.1, depth) * 0.45 + smoothstep(0.5, 1.0, length(w.xy)) * 0.35);
+    wc *= 1.0 - 0.22 * smoothstep(0.5, 1.0, uSea);
     /* El pantano: agua turbia, verdosa y quieta */
-    wc = mix(wc, vec3(0.07, 0.09, 0.05) + uSky * 0.12 * (0.5 + diff) + spec * 0.5, swampK * 0.92);
+    wc = mix(wc, vec3(0.075, 0.09, 0.05) + uSky * 0.14 * (0.4 + diff) + spec * 0.35, swampK * 0.92);
     foam *= 1.0 - swampK;
-    /* En un río, la espuma va en hilos finos junto a las orillas y las piedras */
-    if (river) foam += smoothstep(0.78, 0.95, fbm3(vec2(c.x * 5.0, c.y * 5.0) - flow * t * 1.4)) * smoothstep(0.35, 0.05, depth) * 0.45;
     /* La lluvia en el agua: anillos */
     if (uRain > 0.01) {
       vec2 rp = c * 2.5; vec2 cid = floor(rp); vec2 rf = fract(rp);
@@ -252,8 +261,9 @@ void main() {
       foam += smoothstep(0.025, 0.0, ring) * (1.0 - ph) * live * 0.4;
     }
     wc = mix(wc, vec3(0.92, 0.95, 0.97), clamp(foam, 0.0, 1.0));
-    float wa = water * (river ? mix(0.62, 0.86, deep) : mix(0.7, 0.95, deep));
-    wa = mix(wa, water * 0.93, swampK);
+    /* Cerca de la orilla deja ver el fondo que ya está pintado en el plano */
+    float wa = water * smoothstep(0.0, 0.12, depth) * max(mix(0.38, river ? 0.72 : 0.84, deep), clamp(foam, 0.0, 0.92));
+    wa = mix(wa, water * mix(0.5, 0.85, deep), swampK);
     o = over(o, wc, wa);
   }
 
@@ -451,10 +461,36 @@ export function sceneLists(fx, extra = []) {
   for (const f of fx) {
     if (f.k === "fire") lights.push({ x: f.x, y: f.y, r: Math.max(1, f.r * 1.15), kind: 1, m: !!f.m, c: hex3(f.color), s: f.s || 0 });
     if (f.k === "pulse") lights.push({ x: f.x, y: f.y, r: f.r, kind: 2, m: !!f.m, c: hex3(f.color), s: 0 });
+    if (f.k === "lamp") lights.push({ x: f.x, y: f.y, r: f.r, kind: 3, m: !!f.m, c: hex3(f.color), s: 0 });
+    if (f.p) lights[lights.length - 1].p = f.p;
   }
   for (const l of extra) lights.push(l);
   const zones = fx.filter(f => f.k === "fog" || f.k === "mist" || f.k === "smoke").map(f => ({ x: f.x, y: f.y, w: f.w, h: f.h, kind: f.k === "fog" ? 0 : f.k === "mist" ? 1 : 2, d: f.d, v: f.v, ell: f.shape === "ellipse" }));
   return { lights, zones };
+}
+
+/* El mosaico de siluetas: hasta dónde llega cada luz antes de topar con un
+   muro, en blanco sobre negro. 8 × 6 casillas; la penumbra sale de estirarlo. */
+const VIS = 96;
+function visAtlas(lights) {
+  const c = document.createElement("canvas"); c.width = VIS * 8; c.height = VIS * 6;
+  const x = c.getContext("2d");
+  x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);
+  let n = 0;
+  for (const l of lights) {
+    if (!l.p || n >= MAX_LIGHTS) continue;
+    const ox = (n % 8) * VIS, oy = Math.floor(n / 8) * VIS, k = VIS / 2 / l.r;
+    l.tile = ++n;
+    x.save();
+    x.beginPath(); x.rect(ox, oy, VIS, VIS); x.clip();
+    x.translate(ox + VIS / 2, oy + VIS / 2); x.scale(k, k); x.translate(-l.x, -l.y);
+    x.beginPath(); l.p.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath();
+    x.fillStyle = x.strokeStyle = "#fff"; x.fill();
+    /* Un poco más allá del polígono: que coja el lomo del muro */
+    x.lineJoin = "round"; x.lineWidth = 0.3; x.stroke();
+    x.restore();
+  }
+  return c;
 }
 
 /* El relámpago: de vez en cuando, un fogonazo doble que se apaga deprisa */
@@ -499,7 +535,7 @@ export class Atmos {
     this.u = {};
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
     for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); const name = info.name.replace(/\[0\]$/, ""); this.u[name] = gl.getUniformLocation(p, info.name); }
-    this.tex = [gl.createTexture(), gl.createTexture(), gl.createTexture()];
+    this.tex = Array.from({ length: 6 }, () => gl.createTexture());
     for (const t of this.tex) {
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -508,8 +544,26 @@ export class Atmos {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     }
-    gl.uniform1i(this.u.uMask, 0); gl.uniform1i(this.u.uAux, 1); gl.uniform1i(this.u.uKind, 2);
+    ["uMask", "uAux", "uKind", "uVis", "uWave", "uLavaTex"].forEach((name, i) => gl.uniform1i(this.u[name], i));
+    /* Hasta que lleguen, agua lisa y lava sin brillo */
+    gl.bindTexture(gl.TEXTURE_2D, this.tex[4]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 0, 255]));
+    this.ready = Promise.all([this.photo(4, "oleaje"), this.photo(5, "lava")]);
     return true;
+  }
+  /* Una foto que se repite (de lado potencia de dos, que lo pide WebGL) */
+  photo(unit, name) {
+    const img = new Image(), gl = this.gl;
+    return new Promise(done => { img.onerror = done; img.onload = () => {
+      gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, this.tex[unit]);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      this._view = null; done();
+    };
+    img.src = new URL(`../tex/${name}.webp`, import.meta.url).href; });
   }
   /* El plano cambia: se rehacen las máscaras (solo si cambia la lista) */
   setScene(fx, cols, rows) {
@@ -526,7 +580,10 @@ export class Atmos {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, mk.W, mk.H, 0, gl.RGBA, gl.UNSIGNED_BYTE, mk.aux);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.tex[2]);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, mk.W, mk.H, 0, gl.RGBA, gl.UNSIGNED_BYTE, mk.kind);
-    this.scene = { fx, sig, cols, rows, ...sceneLists(fx || []), hasWater: mk.hasWater, water: hex3(mk.waterColor) };
+    const lists = sceneLists(fx || []);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.tex[3]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, visAtlas(lists.lights));
+    this.scene = { fx, sig, cols, rows, ...lists, hasWater: mk.hasWater, water: hex3(mk.waterColor) };
   }
   /* El ambiente cambia: se pasa de uno a otro en dos segundos y medio */
   setAtmos(atmos, now = performance.now()) {
@@ -592,14 +649,12 @@ export class Atmos {
     const cx = (vx0 + w / 2 - x) / cell, cy = (vy0 + h / 2 - y) / cell;
     const lights = [...this.scene.lights, ...extra].sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy)).slice(0, this.nl);
     const L = new Float32Array(this.nl * 4), LC = new Float32Array(this.nl * 4);
-    lights.forEach((l, i) => { L.set([l.x, l.y, l.r, l.kind + (l.m ? 10 : 0)], i * 4); LC.set([...l.c, l.s || 0], i * 4); });
+    lights.forEach((l, i) => { L.set([l.x, l.y, l.r, l.kind + (l.m ? 10 : 0) + (l.tile || 0) * 100], i * 4); LC.set([...l.c, l.s || 0], i * 4); });
     gl.uniform4fv(u.uL, L); gl.uniform4fv(u.uLC, LC); gl.uniform1i(u.uNL, lights.length);
     const Z = new Float32Array(this.nz * 4), ZP = new Float32Array(this.nz * 4), zones = this.scene.zones.slice(0, this.nz);
     zones.forEach((z, i) => { Z.set([z.x, z.y, z.w, z.h], i * 4); ZP.set([z.kind, z.d, z.v || 1, z.ell ? 1 : 0], i * 4); });
     gl.uniform4fv(u.uZ, Z); gl.uniform4fv(u.uZP, ZP); gl.uniform1i(u.uNZ, zones.length);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex[0]);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tex[1]);
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.tex[2]);
+    this.tex.forEach((x, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); });
     const t0 = performance.now();
     gl.viewport(0, 0, cv.width, cv.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);

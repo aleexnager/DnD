@@ -1,22 +1,48 @@
-Texturas fotográficas de los materiales de la forja de mapas.
+Texturas y objetos de la forja de mapas.
 
-Todas son de Poly Haven (https://polyhaven.com), con licencia CC0 (dominio
-público): se pueden usar, cambiar y repartir sin pedir permiso ni citar.
-Reducidas a 512 px y pasadas a WebP para que pesen poco.
+Salen de fotos y modelos 3D de Poly Haven (https://polyhaven.com), con
+licencia CC0 (dominio público): se pueden usar, cambiar y repartir sin pedir
+permiso ni citar. No se retocan a mano: se hornean con los guiones de
+tools/forja/, que dicen qué se hace con cada una.
 
+TEXTURAS (public/tex/, con tools/forja/texturas.py)
+
+  oleaje.webp     calculada (espectro de olas), sin foto
   planks.webp     weathered_brown_planks
-  deck.webp       weathered_planks (girada 90°)
-  flagstone.webp  monastery_stone_floor
-  tiles.webp      rock_tile_floor
-  cobble.webp     cobblestone_floor_08
-  cave.webp       rock_ground
-  dirt.webp       brown_mud_dry
-  grass.webp      leafy_grass (más verde)
-  forest.webp     forrest_ground_01 (más verde y más oscura)
-  sand.webp       sand_01
-  rock.webp       dark_rock_02
+  deck.webp       weathered_planks
+  flagstone.webp  rock_3
+  tiles.webp      rock_2
+  cobble.webp     cobblestone_large_01
+  carpet.webp     dirty_carpet
+  cave.webp       rock_ground_02
+  dirt.webp       forest_ground_04
+  grass.webp      sparse_grass
+  forest.webp     forest_leaves_02
+  sand.webp       aerial_beach_01
+  rock.webp       rock_face_03
   snow.webp       snow_02
-  mud.webp        mud_forest
+  mud.webp        brown_mud_leaves_01
   ash.webp        burned_ground_01
   basalt.webp     dark_rock
-  wallstone.webp  castle_wall_slates
+  lava.webp       dark_rock
+  wallstone.webp  stone_wall_04
+  wallwood.webp   dark_wooden_planks
+  wallrock.webp   rock_face_03
+  capstone.webp   rock_3
+  capwood.webp    rough_wood
+
+OBJETOS (public/forja/, con tools/forja/objetos.py)
+
+Imágenes de modelos 3D vistos desde arriba. Los que no salen de esta lista
+están modelados en el propio guion, con texturas de la misma casa.
+
+  boulder_01, brass_candleholders, brass_pot_01, cannon_01, celandine_01,
+  dead_tree_trunk, dead_tree_trunk_02, fern_02, flower_gazania,
+  gothic_statue, grass_medium_01, island_tree_01, island_tree_02,
+  jacaranda_tree, kite_shield, marble_bust_01, namaqualand_boulder_03,
+  namaqualand_boulder_04, namaqualand_boulder_05, namaqualand_boulder_06,
+  painted_wooden_bench, painted_wooden_chair_01, rock_moss_set_01,
+  rock_moss_set_02, round_wooden_table_02, searsia_lucida,
+  spinning_wheel_01, stone_fire_pit, treasure_chest, tree_small_02,
+  wicker_basket_01, wine_barrel_01, wooden_bucket_01, wooden_ladder,
+  wooden_lantern_01, wooden_stool_01

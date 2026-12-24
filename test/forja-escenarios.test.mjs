@@ -96,6 +96,9 @@ test("la marea no corre por el borde del plano", () => {
   assert.ok(tide.length);
   const edge = (a, b) => (a[0] < 0.2 && b[0] < 0.2) || (a[1] < 0.2 && b[1] < 0.2) || (a[0] > d.cols - 0.2 && b[0] > d.cols - 0.2) || (a[1] > d.rows - 0.2 && b[1] > d.rows - 0.2);
   for (const line of tide) for (let i = 1; i < line.length; i++) assert.ok(!edge(line[i - 1], line[i]), `tramo por el borde: ${line[i - 1]} → ${line[i]}`);
+  /* El mar llega a las esquinas: al suavizar la orilla no se redondean */
+  const [sea] = F.solve(d).waterLoops;
+  for (const y of [0, d.rows]) assert.ok(sea.some(p => p[0] >= d.cols && Math.abs(p[1] - y) < 1.5), "el mar no llega a la esquina");
   /* Un lago en medio sí cierra su orilla entera */
   const [loop] = F.shoreLines([[[3, 3], [6, 3], [6, 6], [3, 6]]], 20, 20);
   assert.equal(loop.length, 5);
@@ -109,7 +112,7 @@ test("los objetos que arden y las luces de fuego titilan; la niebla puede estorb
     { type: "fx", kind: "smoke", shape: "rect", x: 1, y: 1, w: 2, h: 3 }
   ].map(F.normalizeItem);
   const fx = F.fxOf(d);
-  assert.deepEqual(kinds(fx), { fire: 2, pulse: 1, smoke: 1 });
+  assert.deepEqual(kinds(fx), { fire: 2, pulse: 1, lamp: 1, smoke: 1 });
   /* La llama de la antorcha girada queda a un lado, no en el centro */
   const torch = fx.find(f => f.k === "fire" && f.s > 0);
   assert.ok(Math.abs(torch.x - 4.64) < 0.02 && Math.abs(torch.y - 4.5) < 0.02, `${torch.x},${torch.y}`);
@@ -144,6 +147,6 @@ test("un plano viejo, sin materiales ni escenario, se sigue leyendo igual", () =
   assert.equal(d.scene, "");
   assert.equal(all(d)[0].mat, "");
   assert.equal(all(d)[1].anim, "steady");
-  assert.deepEqual(F.fxOf(d), []);
+  assert.deepEqual([...new Set(F.fxOf(d).map(f => f.k))], ["lamp", "mask"]);
   assert.equal(F.styleOf(d).floorMat, "");
 });

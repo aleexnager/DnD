@@ -8,7 +8,7 @@
 import { cellKey, edgeKey, clamp, footprint, conditionName } from "./schema.js";
 import { visibleCells, reachableCells, shapeCells, shapeOutline, gridDistance, occupied, fits, nextRoomId } from "./los.js";
 import { initials, imgURL, pct, hpTone, reducedMotion } from "./util.js";
-import { drawFx, drawCellMist } from "./mapfx.js";
+import { drawFx, drawCellMist, STILL_FX } from "./mapfx.js";
 import { getAtmos } from "./atmos.js";
 import { isPlain, atmosParams } from "./atmos-core.js";
 import { drawGlyph } from "./icons.js";
@@ -1368,7 +1368,7 @@ export class MapView {
       /* Solo se repinta sin parar si algo se mueve: agua, fuego, una antorcha
          o un tiempo que cae o avanza. Una noche despejada sin luces, no. */
       const weather = map.atmos && map.atmos.weather;
-      const live = fxOn && (hasFx || lights.length > 0 || (weather && weather !== "clear" && weather !== "cloudy"));
+      const live = fxOn && ((hasFx && map.fx.some(f => !STILL_FX.has(f.k))) || lights.length > 0 || (weather && weather !== "clear" && weather !== "cloudy"));
       if (!live && this._frozen === undefined) this._frozen = now;
       if (live) this._frozen = undefined;
       A.render(ctx, { x: X(0), y: Y(0), cell: g.cell, cols: map.cols, rows: map.rows, vw: g.W, vh: g.H, dpr: g.dpr, minLight: dm && !preview ? 0.45 : 0 },
