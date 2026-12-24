@@ -45,7 +45,7 @@ export const PROPS = {
     P(ctx, () => { ctx.moveTo(-0.38, -0.06); ctx.lineTo(0.38, -0.06); }); outline(ctx, ink, 0.03);
     P(ctx, () => ctx.rect(-0.06, -0.12, 0.12, 0.14)); ctx.fillStyle = "#e0bd76"; ctx.fill(); outline(ctx, ink, 0.025);
   } },
-  table: { name: "Mesa", draw(ctx, ink, c) {
+  table: { name: "Mesa sencilla", draw(ctx, ink, c) {
     P(ctx, () => ctx.rect(-0.45, -0.3, 0.9, 0.6)); ctx.fillStyle = c || "#a77b4c"; ctx.fill(); outline(ctx, ink);
     P(ctx, () => { ctx.moveTo(-0.45, 0); ctx.lineTo(0.45, 0); }); outline(ctx, ink, 0.02);
   } },

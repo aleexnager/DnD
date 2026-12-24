@@ -145,7 +145,8 @@ casa, mira [las tres formas de tenerlo](docs/MANUAL.md#instalar-como-aplicación
 - Muros a mano alzada, salas que se revelan al entrar, sonido ambiente y accesos entre mapas.
 
 **Forja de mapas**
-- Doce escenarios de partida: casa, taberna, mazmorra, cueva, castillo, barco, mar, costa, pradera con río, bosque, pantano y volcán.
+- 52 escenarios fotográficos con sus muros, puertas y luces: del arrecife al desierto helado, de la plaza del pueblo a la guarida del dragón. El agua, el follaje y el fuego se mueven.
+- Más de 240 decorados en 3D por entorno, y los tuyos: sube tus fondos y tus objetos.
 - Texturas fotográficas, más de 60 objetos en 3D con su sombra, muros de piedra, madera o roca, y luz que se para en las paredes.
 - **Ambiente en directo**: día, atardecer, noche o bajo tierra; lluvia, tormenta, niebla, nieve, incendio o volcán; mar en calma o en temporal. El agua, el fuego, la lluvia y la niebla se mueven.
 
@@ -175,7 +176,8 @@ Todo explicado en el [manual completo](docs/MANUAL.md).
 │   ├── js/                la interfaz, las reglas y el motor del mapa
 │   ├── css/               estilos
 │   ├── tex/               texturas fotográficas de la forja (CC0)
-│   ├── forja/             objetos de la forja, en 3D y vistos desde arriba (CC0)
+│   ├── forja/             decorados de la forja, en 3D y vistos desde arriba (CC0)
+│   ├── escenas/           escenarios de la forja: foto, máscara de movimiento y muros (CC0)
 │   ├── bestiario/ caras/  retratos y fotos de las criaturas
 │   ├── sonidos/           sonido ambiente y música
 │   └── vendor/            librerías de terceros (pdf.js)

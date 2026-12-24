@@ -96,7 +96,13 @@ class Nodes:
     def tex(s, path, vec, color=True): q = s.t.nodes.new("ShaderNodeTexImage"); q.image = bpy.data.images.load(path, check_existing=True); q.projection = "BOX"; q.projection_blend = .25; q.image.colorspace_settings.name = "sRGB" if color else "Non-Color"; s.t.links.new(vec, q.inputs[0]); return q.outputs[0]
     def tone(s, c, sat=1, val=1, tint=(1, 1, 1)): c = s.n("HueSaturation", {"Saturation": sat, "Value": val, "Color": c}); return s.n("VectorMath", [c, tint], operation="MULTIPLY")
 
-def L(tex, scale=.35, tint=(1, 1, 1), sat=1.0, val=1.0, bump=1.0, rough=.9): return dict(tex=tex, scale=scale, tint=tint, sat=sat, val=val, bump=bump, rough=rough)
+def toned(tex, to):
+    """El tinte que deja el color medio de una textura en `to` (sRGB de 0 a 255)."""
+    from PIL import Image
+    lin = lambda a: (np.asarray(a, float) / 255) ** 2.2; m = lin(Image.open(O.tex(tex, ("Diffuse", "diff", "Color"))).convert("RGB").resize((64, 64))).reshape(-1, 3).mean(0); return tuple(float(q) for q in lin(to) / m)
+def L(tex, scale=.35, tint=(1, 1, 1), sat=1.0, val=1.0, bump=1.0, rough=.9, to=None):
+    if to: tint = toned(tex, to)
+    return dict(tex=tex, scale=scale, tint=tint, sat=sat, val=val, bump=bump, rough=rough)
 def terrain(layers, weights, z=None, macro=.25, bump=.05, name="suelo", wet=None):
     """El suelo: layers[0] de base y cada una de las demás según su peso (0 a 1).
     La mezcla sigue el relieve de la textura: la arena entra antes en las juntas."""
@@ -178,7 +184,7 @@ def own(make, h=.5):
     """Convierte en variante sembrable lo que dibuje make() con las piezas de objetos.py."""
     before = set(bpy.data.objects); make(); new = [o for o in bpy.data.objects if o not in before]; bpy.ops.object.select_all(action="DESELECT")
     for o in new:
-        if o.type == "EMPTY" or o.hide_render: continue
+        if o.type in ("EMPTY", "ARMATURE") or o.hide_render or o.name.startswith("Icosphere"): continue  # la esfera la añade el importador
         o.select_set(True); bpy.context.view_layer.objects.active = o
     bpy.ops.object.convert(target="MESH"); bpy.ops.object.join(); o = bpy.context.object; o.data.transform(o.matrix_world); o.matrix_world = Matrix(); o.hide_render = True; return o
 def put(o, x, y, rot=0.0, s=1.0, z=None, sink=0.0, tilt=(0, 0), sz=None):
@@ -300,6 +306,7 @@ def house(x, y, w, d, rot=0, h=2.0, roof="clay_roof_tiles", tint=(1, 1, 1), wall
 # ---------- Luz y cámara ----------
 def sun(elev=48, az=-45, energy=4.6, color=(1, .95, .86), soft=1.2, sky=(.50, .68, 1.0), amb=.75):
     """az: de dónde viene, en grados desde el norte del mapa (negativo, por la izquierda)."""
+    k = math.radians(az); S.sun = [round(-math.sin(k), 3), round(math.cos(k), 3), round(min(1.6, 1 / math.tan(math.radians(elev))), 2)] if energy else [0, 0, 0]
     sc = bpy.context.scene; w = bpy.data.worlds.new("w"); w.use_nodes = True; b = w.node_tree.nodes["Background"]; b.inputs[0].default_value = (*sky, 1); b.inputs[1].default_value = amb; sc.world = w
     if energy: s = bpy.data.lights.new("s", "SUN"); s.energy = energy; s.color = color; s.angle = math.radians(soft); o = bpy.data.objects.new("s", s); o.rotation_euler = (math.radians(90 - elev), 0, math.radians(180 - az) + math.pi); sc.collection.objects.link(o); o.rotation_euler = Vector((-math.sin(math.radians(az)) * math.cos(math.radians(elev)), -math.cos(math.radians(az)) * math.cos(math.radians(elev)), -math.sin(math.radians(elev)))).to_track_quat("-Z", "Y").to_euler()
 def lamp(x, y, z=1.1, power=60, color=(1, .60, .30), r=.09, spread=5.0, fx="flicker", gx=None):

@@ -4,32 +4,38 @@
     {
       "version": "2.38.0",
       "fecha": "2026-12-24",
-      "titulo": { "es": "La forja, en realista", "en": "The forge goes realistic" },
+      "titulo": { "es": "La forja, en fotografía", "en": "The forge goes photographic" },
       "resumen": {
-        "es": "Los mapas de la forja dejan de parecer dibujos: texturas, objetos 3D, muros con grosor, agua y luz con sombras.",
-        "en": "Forge maps no longer look like drawings: textures, 3D objects, thick walls, water and light with shadows."
+        "es": "La forja de mapas es nueva: 52 escenarios casi fotográficos que se mueven, más de 240 decorados en 3D y un editor rehecho para usarlos.",
+        "en": "The map forge is new: 52 near-photographic scenarios that move, over 240 3D props and a rebuilt editor to use them."
       },
       "cambios": [
         { "tipo": "nuevo",
-          "es": "Más de 60 objetos hechos en 3D (muebles, barriles, árboles, rocas, barcas), con su sombra en el suelo. Se pueden teñir, aclarar y hacer transparentes.",
-          "en": "Over 60 objects made in 3D (furniture, barrels, trees, rocks, boats), each casting its shadow. They can be tinted, brightened and made transparent." },
+          "es": "52 escenarios: costa, arrecife, jungla, sabana, desierto, pedriza, nieve, volcán, plaza, castillo, prisión, cueva, plano astral… Cada uno trae ya sus muros, puertas y luces.",
+          "en": "52 scenarios: coast, reef, jungle, savanna, desert, boulder field, snow, volcano, town square, castle, prison, cave, astral plane… Each comes with its walls, doors and lights." },
         { "tipo": "nuevo",
-          "es": "Los materiales se eligen viendo su textura, y los muros pueden ser de piedra, de madera o de roca viva.",
-          "en": "Materials are picked by looking at their texture, and walls can be stone, wood or bare rock." },
+          "es": "La foto se mueve: el agua ondula, el follaje se mece, la lava late y los fuegos titilan, también en la pantalla de la party.",
+          "en": "The photo moves: water ripples, foliage sways, lava pulses and fires flicker, on the party screen too." },
         { "tipo": "nuevo",
-          "es": "Las antorchas y los fuegos alumbran con sombra: la luz se para en muros y puertas cerradas y pasa por ventanas y arcos.",
-          "en": "Torches and fires cast shadows: light stops at walls and closed doors and goes through windows and arches." },
+          "es": "Más de 240 decorados en 3D ordenados por entorno, con buscador. Se arrastran al mapa y se giran, escalan y recolorean allí mismo.",
+          "en": "Over 240 3D props sorted by environment, with search. Drag them onto the map and rotate, scale and recolour them right there." },
         { "tipo": "nuevo",
-          "es": "La imagen exportada puede llevar la luz y el ambiente del momento.",
-          "en": "The exported image can include the current light and ambience." },
+          "es": "Puedes importar tu propio fondo y subir tus propios decorados.",
+          "en": "You can import your own background and upload your own props." },
+        { "tipo": "nuevo",
+          "es": "El fondo y cada decorado se ajustan de tono, saturación, brillo, contraste y opacidad.",
+          "en": "The background and every prop can be adjusted for hue, saturation, brightness, contrast and opacity." },
+        { "tipo": "nuevo",
+          "es": "Las capas se despliegan para ver, elegir u ocultar cada pieza.",
+          "en": "Layers unfold so you can see, pick or hide each piece." },
         { "tipo": "mejora",
-          "es": "El mar, los ríos y la lava se mueven como los de verdad, con oleaje, espuma y grietas que laten.",
-          "en": "Sea, rivers and lava move like the real thing, with waves, foam and pulsing cracks." },
+          "es": "Lo que dibujas también es realista: materiales fotográficos, muros con grosor y luz que se para en las paredes.",
+          "en": "What you draw is realistic too: photographic materials, thick walls and light that stops at the walls." },
         { "tipo": "mejora",
-          "es": "Los doce escenarios se amueblan solos sin que nada se pise ni tape una puerta.",
-          "en": "The twelve scenarios furnish themselves without anything overlapping or blocking a door." }
+          "es": "El mar, los ríos y la lava dibujados se mueven con oleaje, espuma y grietas que laten.",
+          "en": "Drawn sea, rivers and lava move with swell, foam and pulsing cracks." }
       ],
-      "datos": {"estado": "igual", "es": "Nada que hacer. Los planos guardados se abren igual y toman el aspecto nuevo; los de Pergamino, Tinta y Plano azul siguen a tinta. Un mapa que ya esté en uso no cambia hasta que vuelvas a pulsar «Usar en este mapa».", "en": "Nothing to do. Saved plans open as before and take on the new look; Parchment, Ink and Blueprint stay inked. A map already in use does not change until you press “Use on this map” again."}
+      "datos": {"estado": "igual", "es": "Nada que hacer. Los planos guardados se abren igual, con el aspecto nuevo. Un mapa que ya esté en uso no cambia hasta que vuelvas a pulsar «Usar en este mapa». La descarga pesa más: los escenarios ocupan unos 50 MB.", "en": "Nothing to do. Saved plans open as before, with the new look. A map already in use does not change until you press “Use on this map” again. The download is bigger: the scenarios take about 50 MB."}
     },
     {
       "version": "2.37.0",

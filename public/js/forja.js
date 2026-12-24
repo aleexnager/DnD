@@ -1125,7 +1125,7 @@ export function openForja(opts = {}) {
     let pick = (design.base && design.base.scene) || flat[0].id, group = "", flips = { flipX: false, flipY: false }, ground = "grass", want = 0;
     const body = el(`<div class="fj-scenes">
       <div>
-        <nav class="fj-chips" aria-label="Categorías">${["", ...SCENES.map(g => g[0])].map(g => `<button type="button" data-group="${esc(g)}" aria-pressed="${!g}">${esc(g || "Todos")}</button>`).join("")}</nav>
+        <nav class="fj-chips" aria-label="Categorías">${["", ...SCENES.map(g => g[0])].map(g => `<button type="button" data-group="${esc(g)}" aria-pressed="${!g}">${esc(g || "Todos los escenarios")}</button>`).join("")}</nav>
         <div class="fj-scene-grid" role="listbox" aria-label="Escenarios">
           <button type="button" role="option" data-scene="" aria-selected="false"><i style="${texture("grass")}"></i><b>Terreno liso</b><small>Para dibujar desde cero</small></button>
           ${flat.map(sc => `<button type="button" role="option" data-scene="${sc.id}" data-in="${esc(sc.g)}" aria-selected="${sc.id === pick}"><img src="${sceneThumb(sc.id)}" alt="" loading="lazy"><b>${esc(sc.name)}</b><small>${esc(sc.blurb)}</small></button>`).join("")}
@@ -1149,7 +1149,7 @@ export function openForja(opts = {}) {
       const big = new Image();
       big.onload = () => { if (my === want) prev.src = big.src; };
       big.src = sceneThumb(sc.id).replace("-p.webp", ".webp");
-      loadScene(sc.id).then(d => { const n = side.querySelector("[data-size]"); if (my === want && n) n.textContent = `${d.cols} × ${d.rows}`; }).catch(() => {});
+      loadScene(sc.id).then(d => { const n = side.querySelector("[data-size]"); if (my === want && n) n.textContent = `· ${d.cols} × ${d.rows}`; }).catch(() => {});
     };
     side.addEventListener("change", e => { if (e.target.name === "ground" && !pick) { ground = e.target.value; side.querySelector(".fj-scene-prev").style.cssText = texture(ground); } });
     body.addEventListener("click", e => {

@@ -137,13 +137,17 @@ const pts = (list, max = 600) => (Array.isArray(list) ? list : []).slice(0, max)
   .filter(p => Array.isArray(p) && Number.isFinite(+p[0]) && Number.isFinite(+p[1]))
   .map(p => [Math.round(+p[0] * 1000) / 1000, Math.round(+p[1] * 1000) / 1000]);
 
+/* El nombre de una imagen subida a la mesa; un proyecto ajeno no puede traer la
+   dirección de otro sitio */
+const ownImage = v => (/^[\w-]{1,80}\.[a-z0-9]{2,5}$/.test(v) ? v : "");
+
 /* El fondo fotográfico: un escenario de la biblioteca (scene) o una imagen
    propia (img, el archivo subido), en casillas, con su espejo y sus ajustes de
    color. sun es hacia dónde caen las sombras de la foto y cuánto se alargan,
    para que las de los objetos que se pongan encima vayan igual. */
 export function normalizeBase(raw, cols, rows) {
   if (!raw || typeof raw !== "object") return null;
-  const scene = /^[a-z]{2,20}$/.test(raw.scene) ? raw.scene : "", img = scene ? "" : String(raw.img || "").slice(0, 200);
+  const scene = /^[a-z]{2,20}$/.test(raw.scene) ? raw.scene : "", img = scene ? "" : ownImage(raw.img);
   if (!scene && !img) return null;
   const sun = Array.isArray(raw.sun) && raw.sun.length === 3 ? raw.sun.map(v => clampN(num(v), -3, 3)) : null;
   return { scene, img, x: num(raw.x), y: num(raw.y), w: clampN(num(raw.w, cols), 1, 300), h: clampN(num(raw.h, rows), 1, 300),
@@ -185,7 +189,7 @@ export function normalizeItem(raw = {}) {
       return { ...base, kind: String(raw.kind || "barrel").slice(0, 24), x: num(raw.x), y: num(raw.y),
         rot: num(raw.rot) % 360, scale: clampN(num(raw.scale, 1), 0.1, 40), color: /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : "",
         flip: !!raw.flip, tone: clampN(num(raw.tone), -1, 1), ...normalizeTint(raw),
-        ...(raw.kind === "img" ? { img: String(raw.img || "").slice(0, 200), name: String(raw.name || "").slice(0, 60), ar: clampN(num(raw.ar, 1), 0.05, 20) } : {}) };
+        ...(raw.kind === "img" ? { img: ownImage(raw.img), name: String(raw.name || "").slice(0, 60), ar: clampN(num(raw.ar, 1), 0.05, 20) } : {}) };
     case "text":
       return { ...base, text: String(raw.text || "").slice(0, 120), x: num(raw.x), y: num(raw.y), size: clampN(num(raw.size, 0.7), 0.2, 6),
         color: /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : "", align: ["left", "center", "right"].includes(raw.align) ? raw.align : "center",

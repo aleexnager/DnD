@@ -54,6 +54,9 @@ test("una pieza oculta no cuenta ni en los muros ni en los efectos", () => {
 test("un fondo sin escenario ni imagen, o con datos raros, no llega al plano", () => {
   assert.equal(F.normalizeDesign({ base: { x: 1 } }).base, null);
   assert.equal(F.normalizeDesign({ base: { scene: "../../data/estado" } }).base, null);
+  assert.equal(F.normalizeDesign({ base: { img: "https://otro.sitio/x.webp" } }).base, null);
+  assert.equal(F.normalizeItem({ type: "prop", kind: "img", img: "//otro.sitio/x.png" }).img, "");
+  assert.equal(F.normalizeDesign({ base: { img: "0123456789abcdef.webp" } }).base.img, "0123456789abcdef.webp");
   const b = F.normalizeDesign({ cols: 30, rows: 20, base: { scene: "costa", bri: 99, w: "x" } }).base;
   assert.deepEqual([b.w, b.h, b.bri, b.alpha], [30, 20, 2, 1]);
 });
