@@ -26,7 +26,7 @@ def dec(name, i=0, k=1.0, **kw):
         else: S.cache[key] = own(lambda: d["f"](i)); store(lib, [S.cache[key]])
     return S.cache[key]
 def decs(name, n): return [dec(name, i) for i in range(n)]
-def tufts(mask, gap=.3, size=(.5, 1.0), tint=(.9, 1.0, .62), sat=1.0, seed=2, val=1.15): scatter(asset("grass_medium_01", each=True, sat=sat, val=val, tint=tint), spots(mask, gap, seed), size, seed)
+def tufts(mask, gap=.3, size=(.5, 1.0), tint=(.9, 1.0, .62), sat=1.0, seed=2, val=3.4): scatter(asset("grass_medium_01", each=True, sat=sat, val=val, tint=tint), spots(mask, gap, seed), size, seed)
 def stones(mask, gap=.8, size=(.4, 1.3), seed=1, tint=(.9, .88, .85), sat=.5, val=.9, sink=.12): scatter([a for n in ("namaqualand_boulder_03", "namaqualand_boulder_04", "namaqualand_boulder_06", "boulder_01") for a in asset(n, 1, tint=tint, sat=sat, val=val)], spots(mask, gap, seed), size, seed, .15, sink)
 def flowers(mask, gap=.5, seed=5, kinds=("flower_gazania", "celandine_01", "flower_ursinia")): scatter([a for n in kinds for a in asset(n, .35, val=1.3)], spots(mask, gap, seed), (.5, 1.2), seed)
 def firs(**t): return [a for a in asset("fir_sapling_medium", each=True, **t) if a["h"] > 2]
