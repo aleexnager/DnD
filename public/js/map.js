@@ -1787,9 +1787,10 @@ export class MapView {
     if (this._lag < 1.7 || now - (this._cutAt || 0) < 900) return;
     this._cutAt = now;
     this._lag = 1.2;
-    const map = this.data.map, A = map && ((map.fx && map.fx.length) || !isPlain(map.atmos)) ? getAtmos("map") : null;
-    if (A && A.ease()) return;
-    if (this._dprCap > 1.25) this._dprCap = Math.max(1.25, Math.min(this._dprCap, window.devicePixelRatio || 1) * 0.82);
+    const map = this.data.map, { fx, motion } = splitFx(map && map.fx), A = map && (fx.length || !isPlain(map.atmos)) ? getAtmos("map") : null, M = motion ? getMotion("map") : null;
+    if ((M && M.ease()) || (A && A.ease())) return;
+    if (Math.min(this._dprCap, window.devicePixelRatio || 1) > 1.25) this._dprCap = Math.max(1.25, Math.min(this._dprCap, window.devicePixelRatio || 1) * 0.82);
+    else if (M) M.ease(true);
   }
 
   /* El agua, el follaje y la lava de la foto, en movimiento (mapmotion.js) */
@@ -1798,6 +1799,7 @@ export class MapView {
     if (!M || !img || !img.complete || !img.naturalWidth || !M.loadMask(motion.m, () => this.redraw())) return false;
     const ig = map.imgGrid, W = img.naturalWidth, H = img.naturalHeight;
     M.setImage(map.imageId, img, W, H);
+    if (!M.live) return false;
     M.render(ctx, { x: g.originX, y: g.originY, cell: g.cell, cols: map.cols, rows: map.rows, vw: g.W, vh: g.H, dpr: g.dpr, maxPixels: this.lite ? 0.8e6 : 2.4e6,
       ...(ig ? { off: [ig.x / W, ig.y / H], scale: [ig.w / W, ig.h / H] } : {}), wind: map.atmos ? map.atmos.wind : 30 }, now);
     return true;

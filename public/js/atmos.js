@@ -689,5 +689,7 @@ const pool = new Map();
 export function getAtmos(name = "map") {
   if (!pool.has(name)) { let a; try { a = new Atmos(); } catch { a = { ok: false }; } pool.set(name, a); }
   const a = pool.get(name);
+  /* Los móviles retiran la tarjeta a las pestañas de fondo: se empieza de nuevo */
+  if (a.ok && a.gl.isContextLost()) { pool.delete(name); return getAtmos(name); }
   return a.ok ? a : null;
 }

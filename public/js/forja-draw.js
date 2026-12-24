@@ -12,7 +12,8 @@ import { drawSprite, loadSprites, loadPictures, picture, recolor, plainTint, has
 import { DECOR } from "./forja-props.js";
 import { imgURL } from "./util.js";
 import * as real from "./forja-real.js";
-import { drawFx } from "./mapfx.js";
+import { drawFx, MAX_MASK } from "./mapfx.js";
+import { movingBox } from "./mapmotion.js";
 
 /* ---------- Objetos a tinta: cada uno se dibuja en una casilla de -0.5 a 0.5 ---------- */
 const P = (ctx, f) => { ctx.beginPath(); f(); };
@@ -388,7 +389,7 @@ export function motionMask(design, S = 8) {
   if (!photo && !green.length) return null;
   S = Math.max(3, Math.min(S, Math.floor(400 / Math.max(design.cols, design.rows))));
   const make = () => { const c = document.createElement("canvas"); c.width = design.cols * S; c.height = design.rows * S; return c; };
-  const c = make(), x = c.getContext("2d"), s = solve(design), st = { ...styleOf(design), real: true };
+  const c = make(), x = c.getContext("2d", { willReadFrequently: true }), s = solve(design), st = { ...styleOf(design), real: true };
   x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);
   if (photo) placeBase(x, b, photo, S);
   x.fillStyle = x.strokeStyle = "#000"; x.lineJoin = x.lineCap = "round";
@@ -401,7 +402,16 @@ export function motionMask(design, S = 8) {
     y.globalCompositeOperation = "source-in"; y.fillStyle = LEAFY.has(it.kind) ? "#0c0" : "#000"; y.fillRect(0, 0, stamp.width, stamp.height);
     x.drawImage(stamp, 0, 0);
   }
-  return c;
+  return movingBox(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height) ? c : null;
+}
+/* La máscara para guardarla con el mapa. Safari no sabe escribir WebP y el PNG
+   puede pasarse del tope: entonces, a la mitad de detalle. */
+export function motionData(design) {
+  for (const S of [8, 4, 3]) {
+    const c = motionMask(design, S), m = c && c.toDataURL("image/webp", 0.6);
+    if (!m || m.length <= MAX_MASK) return m;
+  }
+  return null;
 }
 const PLAIN = { hue: 0, sat: 1, bri: 1, con: 1 };
 

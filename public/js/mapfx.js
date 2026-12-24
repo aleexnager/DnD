@@ -37,7 +37,7 @@ export const FX_KINDS = ["water", "tide", "river", "fire", "pulse", "lamp", "fog
 export const STILL_FX = new Set(["lamp", "mask", "cover"]);
 const CLOUDS = ["fog", "mist", "smoke"];
 const MAX_LIGHT_POLY = 96;
-const MAX_MASK = 90000;                 // letras de la máscara de movimiento
+export const MAX_MASK = 90000;                 // letras de la máscara de movimiento
 const MAX_FX = 300, MAX_POINTS = 30000, MAX_LOOP = 4000;
 
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);

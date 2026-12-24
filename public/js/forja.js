@@ -17,7 +17,7 @@
 import { el, esc, toast, confirmBox, modal, clamp, overlayHost, imgURL, reducedMotion } from "./util.js";
 import { icon } from "./icons.js";
 import * as F from "./forja-core.js";
-import { renderDesign, drawProp, drawDoor, itemOutline, loadAssets, motionMask, PROPS, PROP_GROUPS } from "./forja-draw.js";
+import { renderDesign, drawProp, drawDoor, itemOutline, loadAssets, motionMask, motionData, PROPS, PROP_GROUPS } from "./forja-draw.js";
 import { SCENES, sceneName, sceneThumb, loadScene, sceneDesign } from "./forja-scenes.js";
 import { getMotion } from "./mapmotion.js";
 import { drawFx } from "./mapfx.js";
@@ -1236,7 +1236,7 @@ export function openForja(opts = {}) {
     if (!hasContent() && !design.base) return toast("El plano está vacío: elige un escenario o dibuja algo", "bad");
     const lights = design.layers.some(l => l.items.some(i => i.type === "light"));
     await loadAssets(design);
-    const mask = motionMask(design), fx = [...F.fxOf(design), ...(mask ? [{ k: "motion", m: mask.toDataURL("image/webp", 0.6) }] : [])], clouds = design.layers.some(l => l.visible && l.items.some(i => i.type === "fx"));
+    const mask = motionData(design), fx = [...F.fxOf(design), ...(mask ? [{ k: "motion", m: mask }] : [])], clouds = design.layers.some(l => l.visible && l.items.some(i => i.type === "fx"));
     const body = el(`<div>
       <p class="prose small"><span>El plano pasa a ser el fondo de este mapa, con la cuadrícula ya encajada (${design.cols} × ${design.rows} casillas), y sus paredes, puertas y ventanas sustituyen a los muros que tenga.</span></p>
       ${fx.length ? `<p class="prose small"><span>El agua, el fuego, la niebla y el humo del plano se animan en Mesa, por encima del plano y por debajo de la niebla de guerra. Es solo para la vista: no cambia lo que ve cada ficha. Se puede apagar en los ajustes del mapa.</span></p>` : ""}

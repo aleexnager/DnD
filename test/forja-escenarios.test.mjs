@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import * as F from "../public/js/forja-core.js";
 import { sceneDesign } from "../public/js/forja-scenes.js";
 import { normalizeFx, splitFx } from "../public/js/mapfx.js";
+import { movingBox } from "../public/js/mapmotion.js";
 import { normalizeMap } from "../public/js/schema.js";
 
 const strip = d => JSON.stringify(d, (k, v) => (k === "id" ? undefined : v));
@@ -129,6 +130,16 @@ test("la máscara de lo que se mueve en la foto solo entra si es una imagen incr
   assert.equal(splitFx(list).motion.m, ok);
   assert.deepEqual(splitFx(list).fx.map(f => f.k), ["lamp"]);
   assert.equal(splitFx(list), splitFx(list));
+});
+
+test("solo se anima el trozo de la foto donde algo se mueve, y nada si no lo hay", () => {
+  const w = 10, h = 5, px = new Uint8ClampedArray(w * h * 4);
+  for (let i = 3; i < px.length; i += 4) px[i] = 255;   // negro opaco: quieto
+  assert.equal(movingBox(px, w, h), null);
+  px[(2 * w + 4) * 4] = 200; px[(3 * w + 5) * 4 + 1] = 200;   // agua en (4, 2) y follaje en (5, 3)
+  assert.deepEqual(movingBox(px, w, h), [0.3, 0.2, 0.7, 1]);
+  px[0] = 200;   // en la esquina el margen no se sale
+  assert.deepEqual(movingBox(px, w, h), [0, 0, 0.7, 1]);
 });
 
 test("los efectos se dejan en forma antes de guardarlos en el mapa", () => {
