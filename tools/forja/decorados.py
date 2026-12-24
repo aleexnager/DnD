@@ -127,12 +127,12 @@ def iceBlock(i):
 def giantMushroom(i):
     R = random.Random(i + 60); c = [(.75, .1, .07), (.45, .16, .55), (.12, .42, .6)][i]
     for x, y, r, h in ((0, 0, .85, 1.5), (.75, .55, .42, .8), (-.7, .6, .32, .6), (.35, -.85, .28, .4)):
-        tube([(x, y, 0, r * .28), (x + .04, y, h * .5, r * .17), (x, y, h, r * .2)], 1, SKIN((1.2, 1.1, .95))); v, f = [], []; n, m_ = 40, 10
+        tube([(x, y, 0, r * .28), (x + .04, y, h * .5, r * .17), (x, y, h, r * .2)], 1, SKIN((1.2, 1.1, .95))); v, f = [], []; n, m_ = 112, 18; ph = R.uniform(0, 6)
         for b in range(m_ + 1):
             t = b / m_ * 1.62
-            for a in range(n): an = a / n * 6.2832; q = r * math.sin(t) * (1 + .035 * math.sin(an * 5 + i)); v.append((x + math.cos(an) * q, y + math.sin(an) * q, h + r * .5 * math.cos(t)))
-        mesh(v, [[b * n + a, b * n + (a + 1) % n, (b + 1) * n + (a + 1) % n, (b + 1) * n + a] for b in range(m_) for a in range(n)], mat("brown_leather", 1.5, tuple(k * 2.6 for k in c), .45, sat=.2), smooth=True)
-        for k in range(18): t = 1.45 * math.sqrt(R.random()); an = R.uniform(0, 6.3); ball(x + math.cos(an) * r * math.sin(t), y + math.sin(an) * r * math.sin(t), h + r * .5 * math.cos(t), r * R.uniform(.035, .085), color([(.92, .88, .78), (.9, .8, .6), (.55, .95, .95)][i], .7, 0, .0 if i < 2 else 1.6), (1, 1, .5))
+            for a in range(n): an = a / n * 6.2832; e = math.sin(t) ** 3; rib = abs(math.sin(an * 14 + ph)) ** .6; q = r * math.sin(t) * (1 + .018 * math.sin(an * 5 + ph) + .012 * math.sin(an * 11 + ph * 2) - .03 * (1 - rib) * e); v.append((x + math.cos(an) * q, y + math.sin(an) * q, h + r * (.5 * math.cos(t) - .09 * (1 - rib) * e + .012 * math.sin(an * 3 + t * 6 + ph))))
+        mesh(v, [[b * n + a, b * n + (a + 1) % n, (b + 1) * n + (a + 1) % n, (b + 1) * n + a] for b in range(m_) for a in range(n)], mat("mossy_rock", 2.3, tuple(k * 2.3 for k in c), .6, sat=.6, bump=.6), smooth=True)
+        for k in range(18): t = 1.45 * math.sqrt(R.random()); an = R.uniform(0, 6.3); ball(x + math.cos(an) * r * math.sin(t), y + math.sin(an) * r * math.sin(t), h + r * .5 * math.cos(t), r * R.uniform(.02, .075), color([(.92, .88, .78), (.9, .8, .6), (.55, .95, .95)][i], .7, 0, .0 if i < 2 else 1.6), (1, R.uniform(.6, 1), .28))
 @deco(1.3, 2, 384)
 def glowShrooms(i):
     R = random.Random(i + 70); c = [(.05, .75, .85), (.45, .15, 1.0)][i]

@@ -147,7 +147,7 @@ casa, mira [las tres formas de tenerlo](docs/MANUAL.md#instalar-como-aplicación
 **Forja de mapas**
 - 52 escenarios fotográficos con sus muros, puertas y luces: del arrecife al desierto helado, de la plaza del pueblo a la guarida del dragón. El agua, el follaje y el fuego se mueven.
 - Más de 240 decorados en 3D por entorno, y los tuyos: sube tus fondos y tus objetos.
-- Texturas fotográficas, más de 60 objetos en 3D con su sombra, muros de piedra, madera o roca, y luz que se para en las paredes.
+- Para dibujar encima o desde cero: texturas fotográficas, muros de piedra, madera o roca, y luz que se para en las paredes.
 - **Ambiente en directo**: día, atardecer, noche o bajo tierra; lluvia, tormenta, niebla, nieve, incendio o volcán; mar en calma o en temporal. El agua, el fuego, la lluvia y la niebla se mueven.
 
 ![Elegir escenario en la forja de mapas](docs/img/escenarios.webp)
