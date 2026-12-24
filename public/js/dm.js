@@ -2391,7 +2391,7 @@ export async function openMapForge(map = activeMap()) {
   const { openForja } = await import("./forja.js");
   openForja({
     design: map.design || null, draftId: map.id, title: map.name,
-    cols: map.cols, rows: map.rows,
+    cols: map.cols, rows: map.rows, upload: uploadImage,
     onUse: async (design, res) => {
       const imageId = await uploadImage(res.blob);
       const cells = { ...map.cells };

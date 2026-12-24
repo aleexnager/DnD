@@ -145,8 +145,9 @@ casa, mira [las tres formas de tenerlo](docs/MANUAL.md#instalar-como-aplicación
 - Muros a mano alzada, salas que se revelan al entrar, sonido ambiente y accesos entre mapas.
 
 **Forja de mapas**
-- Doce escenarios de partida: casa, taberna, mazmorra, cueva, castillo, barco, mar, costa, pradera con río, bosque, pantano y volcán.
-- Materiales con texturas fotográficas reales, árboles y rocas con relieve, muros de piedra o madera.
+- 52 escenarios fotográficos con sus muros, puertas y luces: del arrecife al desierto helado, de la plaza del pueblo a la guarida del dragón. El agua, el follaje y el fuego se mueven.
+- Más de 240 decorados en 3D por entorno, y los tuyos: sube tus fondos y tus objetos.
+- Para dibujar encima o desde cero: texturas fotográficas, muros de piedra, madera o roca, y luz que se para en las paredes.
 - **Ambiente en directo**: día, atardecer, noche o bajo tierra; lluvia, tormenta, niebla, nieve, incendio o volcán; mar en calma o en temporal. El agua, el fuego, la lluvia y la niebla se mueven.
 
 ![Elegir escenario en la forja de mapas](docs/img/escenarios.webp)
@@ -175,13 +176,15 @@ Todo explicado en el [manual completo](docs/MANUAL.md).
 │   ├── js/                la interfaz, las reglas y el motor del mapa
 │   ├── css/               estilos
 │   ├── tex/               texturas fotográficas de la forja (CC0)
+│   ├── forja/             decorados de la forja, en 3D y vistos desde arriba (CC0)
+│   ├── escenas/           escenarios de la forja: foto, máscara de movimiento y muros (CC0)
 │   ├── bestiario/ caras/  retratos y fotos de las criaturas
 │   ├── sonidos/           sonido ambiente y música
 │   └── vendor/            librerías de terceros (pdf.js)
 ├── Crear icono de Mesa (…) icono en el escritorio y ventana propia, en Windows
 ├── escritorio/            el programa de Windows y su instalador (Electron)
 ├── test/                  pruebas automáticas
-├── tools/                 guiones para regenerar datos (bestiario, objetos mágicos, sonidos, retratos)
+├── tools/                 guiones para regenerar datos (bestiario, objetos mágicos, sonidos, retratos, texturas y objetos de la forja)
 ├── docs/                  manual completo e imágenes del README
 ├── Abrir Mesa (…)         arrancar en casa (Windows / Mac y Linux)
 ├── Jugar por internet (…) arrancar para jugar a distancia
@@ -227,7 +230,7 @@ Código bajo licencia [MIT](LICENSE).
 
 - Reglas, conjuros y criaturas: *System Reference Document* 5.1 y 5.2 de Wizards of the Coast, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). No incluye texto ni ilustraciones de los manuales oficiales.
 - Retratos del bestiario: [game-icons.net](https://game-icons.net), CC BY 3.0.
-- Texturas de la forja: [Poly Haven](https://polyhaven.com), CC0 (ver [`public/tex/LEEME.txt`](public/tex/LEEME.txt)).
+- Texturas y modelos de la forja: [Poly Haven](https://polyhaven.com), CC0 (ver [`public/tex/LEEME.txt`](public/tex/LEEME.txt)).
 - Lector de PDF: [pdf.js](https://mozilla.github.io/pdf.js/) de Mozilla, Apache 2.0.
 
 Más detalle en los [créditos del bestiario](docs/MANUAL.md#créditos-del-bestiario) y los [créditos de los libros](docs/MANUAL.md#créditos-de-los-libros).
