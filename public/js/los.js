@@ -3,7 +3,10 @@
 
 import { cellKey, edgeKey, footprint } from "./schema.js";
 
+/* Qué corta la vista y qué corta el paso. Solo la ventana los distingue: se ve
+   a través, pero no se cruza andando. */
 export const BLOCKS = { wall: true, door: true, doorOpen: false, window: false };
+const SOLID = { ...BLOCKS, window: true };
 
 /* ---------- Muros en diagonal ----------
    Además de los bordes, un muro puede cruzar una casilla de esquina a
@@ -19,10 +22,11 @@ export const isDiagonal = key => /,(d|a)$/.test(key);
    suelo. Los tramos se reparten en cubos de 4×4 casillas para no comprobar
    cada rayo contra todos los muros de un plano grande. */
 const BUCKET = 4;
-const diagCache = new WeakMap();
-function diagonals(map) {
+const sightCache = new WeakMap(), moveCache = new WeakMap();
+function diagonals(map, table = BLOCKS) {
   const edges = map.edges || {};
   const free = map.walls || [];
+  const diagCache = table === SOLID ? moveCache : sightCache;
   let hit = diagCache.get(edges);
   if (hit && hit.free === free) return hit;
   const segs = [], cells = new Set();
@@ -31,7 +35,7 @@ function diagonals(map) {
     minx: Math.min(x1, x2), maxx: Math.max(x1, x2), miny: Math.min(y1, y2), maxy: Math.max(y1, y2)
   });
   for (const [key, type] of Object.entries(edges)) {
-    if (!BLOCKS[type]) continue;
+    if (!table[type]) continue;
     const [sx, sy, dir] = key.split(",");
     if (dir !== "d" && dir !== "a") continue;
     const x = Number(sx), y = Number(sy);
@@ -39,7 +43,7 @@ function diagonals(map) {
     cells.add(cellKey(x, y));
   }
   for (const w of free) {
-    if (!BLOCKS[w.type || "wall"]) continue;          // puerta abierta o ventana: no corta
+    if (!table[w.type || "wall"]) continue;
     for (let i = 1; i < w.points.length; i++) add(w.points[i - 1][0], w.points[i - 1][1], w.points[i][0], w.points[i][1]);
   }
   const buckets = new Map();
@@ -56,13 +60,13 @@ function diagonals(map) {
 }
 
 /* Casillas que un muro diagonal deja sin suelo */
-export const wallCell = (map, x, y) => diagonals(map).cells.has(cellKey(x, y));
+export const wallCell = (map, x, y) => diagonals(map, SOLID).cells.has(cellKey(x, y));
 
 /* ¿El segmento entre dos centros de casilla cruza algún muro diagonal?
    Tocarlo en su extremo cuenta como cruzarlo (así no se cuela la vista por la
    junta de dos tramos); que el rayo empiece o acabe sobre el muro, no. */
-export function crossesDiagonal(map, x0, y0, x1, y1) {
-  const D = diagonals(map);
+export function crossesDiagonal(map, x0, y0, x1, y1, table = BLOCKS) {
+  const D = diagonals(map, table);
   if (!D.segs.length) return false;
   const ax = x0 + 0.5, ay = y0 + 0.5, bx = x1 + 0.5, by = y1 + 0.5;
   const lx = Math.min(ax, bx), hx = Math.max(ax, bx), ly = Math.min(ay, by), hy = Math.max(ay, by);
@@ -91,13 +95,13 @@ export function crossesDiagonal(map, x0, y0, x1, y1) {
 
 /* Un muro vive en el borde de una casilla: "x,y,v" es su lado izquierdo y
    "x,y,h" el de arriba, así las paredes quedan entre casillas. */
-export function blocksBetween(map, x1, y1, x2, y2) {
+export function blocksBetween(map, x1, y1, x2, y2, table = BLOCKS) {
   let key = null;
   if (y1 === y2 && x2 === x1 + 1) key = edgeKey(x2, y1, "v");
   else if (y1 === y2 && x2 === x1 - 1) key = edgeKey(x1, y1, "v");
   else if (x1 === x2 && y2 === y1 + 1) key = edgeKey(x1, y2, "h");
   else if (x1 === x2 && y2 === y1 - 1) key = edgeKey(x1, y1, "h");
-  return key ? !!BLOCKS[map.edges[key]] : false;
+  return key ? !!table[map.edges[key]] : false;
 }
 
 /* Se recorre el segmento entre dos casillas y se comprueba cada borde que
@@ -145,8 +149,8 @@ export function fits(map, chars, who, x, y) {
     for (let dx = 0; dx < n; dx++) {
       const cx = x + dx, cy = y + dy;
       if (wallCell(map, cx, cy)) return "Hay un muro por medio";
-      if (dx && blocksBetween(map, cx - 1, cy, cx, cy)) return "Hay un muro por medio";
-      if (dy && blocksBetween(map, cx, cy - 1, cx, cy)) return "Hay un muro por medio";
+      if (dx && blocksBetween(map, cx - 1, cy, cx, cy, SOLID)) return "Hay un muro por medio";
+      if (dy && blocksBetween(map, cx, cy - 1, cx, cy, SOLID)) return "Hay un muro por medio";
     }
   }
   const mine = new Set();
@@ -198,12 +202,13 @@ function canStep(map, x0, y0, x1, y1) {
   if (x1 < 0 || y1 < 0 || x1 >= map.cols || y1 >= map.rows) return false;
   if (wallCell(map, x1, y1)) return false;
   const dx = x1 - x0, dy = y1 - y0;
+  const stop = (ax, ay, bx, by) => blocksBetween(map, ax, ay, bx, by, SOLID);
   if (dx && dy) {
-    const viaX = !blocksBetween(map, x0, y0, x1, y0) && !blocksBetween(map, x1, y0, x1, y1);
-    const viaY = !blocksBetween(map, x0, y0, x0, y1) && !blocksBetween(map, x0, y1, x1, y1);
+    const viaX = !stop(x0, y0, x1, y0) && !stop(x1, y0, x1, y1);
+    const viaY = !stop(x0, y0, x0, y1) && !stop(x0, y1, x1, y1);
     if (!viaX && !viaY) return false;
-  } else if (blocksBetween(map, x0, y0, x1, y1)) return false;
-  return !crossesDiagonal(map, x0, y0, x1, y1);
+  } else if (stop(x0, y0, x1, y1)) return false;
+  return !crossesDiagonal(map, x0, y0, x1, y1, SOLID);
 }
 
 export function reachableCells(map, from, feet, { blocked = null, budgetSquares = null } = {}) {
@@ -413,13 +418,11 @@ export function litCells(doc, map) {
   return set;
 }
 
-/* ---------- Salas que se revelan al entrar ----------
-   El DM pinta salas sobre el plano. Cada casilla lleva el número de su sala:
-   dos salas pegadas son distintas aunque no haya pared entre ellas, porque
-   tienen número distinto. Dentro de un mismo número, los muros y las puertas
-   (rectos o en diagonal) la parten en trozos que se revelan por separado. En
-   cuanto un personaje pisa una casilla de una sala, la party ve la sala
-   entera (la del jefe, un pasillo largo).
+/* ---------- Salas ----------
+   El DM pinta salas sobre el plano y cada casilla lleva el número de la suya.
+   No deciden nada de lo que se ve: sirven para que la cámara las encuadre,
+   para el sonido «en la sala» y para proponer quién entra en combate. Para
+   eso, los muros y las puertas (rectos o en diagonal) las parten en trozos.
 
    Un muro diagonal parte su casilla en dos triángulos, y cada uno solo toca
    dos lados: el de arriba a la derecha de un «\» toca el norte y el este.
@@ -516,25 +519,26 @@ function edgeBetween(map, x1, y1, x2, y2) {
 }
 
 /* La sala en la que está la party, como rectángulo de casillas, para que la
-   cámara la encuadre entera. Manda el personaje al que sigue la cámara; si no
-   sigue a nadie, la sala donde esté la mayoría de los personajes en pie. Si
-   están repartidos, ninguna: así la cámara no salta de una sala a otra. */
+   cámara la encuadre. Es todo lo que el DM pintó con ese número, aunque los
+   muros la partan: encuadrar no revela nada. Manda el personaje al que sigue
+   la cámara; si no sigue a nadie, la sala donde esté la mayoría de los personajes en pie. Si están repartidos,
+   ninguna: así la cámara no salta de una sala a otra. */
 export function partyRoomFrame(doc, map, focusId = "") {
-  const rooms = roomsOf(map);
-  if (!rooms.list.length) return null;
-  const roomAt = c => { for (const [x, y] of occupied(c)) { const r = rooms.of.get(cellKey(x, y)); if (r && r.length) return r[0]; } return -1; };
+  const painted = map.rooms || {};
+  const roomAt = c => { for (const [x, y] of occupied(c)) { const id = painted[cellKey(x, y)]; if (id) return String(id); } return ""; };
   const focus = doc.chars.find(c => c.id === focusId && onMap(c, map));
-  let idx = -1;
-  if (focus) idx = roomAt(focus);
+  let room = "";
+  if (focus) room = roomAt(focus);
   else {
     const pcs = doc.chars.filter(c => c.kind === "pc" && c.hp > 0 && onMap(c, map));
     const count = new Map();
-    for (const c of pcs) { const r = roomAt(c); if (r >= 0) count.set(r, (count.get(r) || 0) + 1); }
-    for (const [r, n] of count) if (n * 2 > pcs.length) idx = r;
+    for (const c of pcs) { const r = roomAt(c); if (r) count.set(r, (count.get(r) || 0) + 1); }
+    for (const [r, n] of count) if (n * 2 > pcs.length) room = r;
   }
-  if (idx < 0) return null;
+  if (!room) return null;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const k of rooms.list[idx]) {
+  for (const [k, v] of Object.entries(painted)) {
+    if (String(v) !== room) continue;
     const [x, y] = k.split(",").map(Number);
     x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
   }
@@ -549,22 +553,21 @@ export function nextRoomId(map) {
 }
 
 /* Casillas que la party alcanza a ver ahora mismo. */
+/* Los enemigos que la party tiene delante ahora mismo, con la misma regla con
+   la que se les enseñan a los jugadores: en el mapa que ven, sin ocultar y con
+   alguna de sus casillas a la vista. Los recordados y las sombras no cuentan. */
+export function foesInSight(doc) {
+  const s = doc.session, map = doc.maps.find(m => m.id === s.activeMapId);
+  if (!map || !s.showMapToParty) return new Set();
+  const out = doc.chars.filter(c => c.kind === "monster" && !c.hidden && c.mx !== null && c.mapId === map.id);
+  if (!out.length || s.revealAll) return new Set(out.map(c => c.id));
+  const seen = visibleCells(doc, map);
+  return new Set(out.filter(c => occupied(c).some(([x, y]) => seen.has(cellKey(x, y)))).map(c => c.id));
+}
+
 export function visibleCells(doc, map) {
   const set = sightCells(doc, map);
   if (!map) return set;
-
-  /* Salas: quien está dentro ve la sala entera */
-  const rooms = roomsOf(map);
-  if (rooms.list.length) {
-    const lit = new Set();
-    for (const c of doc.chars) {
-      if (c.kind !== "pc" || c.hp <= 0 || !onMap(c, map)) continue;
-      for (const [x, y] of occupied(c)) {
-        for (const idx of rooms.of.get(cellKey(x, y)) || []) lit.add(idx);
-      }
-    }
-    for (const idx of lit) for (const k of rooms.list[idx]) set.add(k);
-  }
 
   /* Lo que el DM decide a mano manda sobre todo lo demás */
   for (const [k, v] of Object.entries(map.vis || {})) {

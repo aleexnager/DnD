@@ -22,6 +22,7 @@ const COLORS = {
   wall: "#e4e1da",
   door: "#e69a28",
   doorOpen: "rgba(230,154,40,.45)",
+  window: "#8fcbe8",
   fog: "#07080a",
   known: "rgba(5,6,10,.24)",     // lo ya explorado: se distingue, pero muy poco
   dark: "rgba(4,5,9,.55)",
@@ -38,10 +39,11 @@ const COLORS = {
 const images = new Map();
 function image(id) {
   if (!id) return null;
-  if (images.has(id)) return images.get(id);
+  const url = imgURL(id);                  // la misma cara puede tener otra imagen en otra campaña
+  if (images.has(url)) return images.get(url);
   const img = new Image();
-  img.src = imgURL(id);
-  images.set(id, img);
+  img.src = url;
+  images.set(url, img);
   img.onload = () => document.dispatchEvent(new CustomEvent("mesa:image"));
   return img;
 }
@@ -59,7 +61,7 @@ const faces = new Map();
 function face(id, img, px) {
   let size = 32;
   while (size < px && size < 512) size *= size % 3 ? 1.5 : 4 / 3;   // 32, 48, 64, 96, 128…
-  const key = id + "|" + size;
+  const key = imgURL(id) + "|" + size;
   let cv = faces.get(key);
   if (cv) return cv;
   cv = document.createElement("canvas");
@@ -434,7 +436,7 @@ export class MapView {
          decide la vista: dónde están los personajes, su luz y los muros */
       const key = [map.id, map.cols, map.rows, map.dark, map.radius, map.diagonals,
         ...(chars || []).filter(c => c.kind === "pc" && c.mapId === map.id).map(c => [c.id, c.mx, c.my, c.hp > 0, c.size, c.sizeType, c.vision, c.light].join())].join("|");
-      const parts = [map.edges, map.walls, map.cells, map.vis, map.rooms];
+      const parts = [map.edges, map.walls, map.cells, map.vis];
       const same = m.parts && !reveal && m.seen && m.key === key && parts.every((v, i) => v === m.parts[i]);
       this._seenMemo = { map, chars, reveal, key, parts, seen: reveal ? null : same ? m.seen : visibleCells({ chars }, map) };
     }
@@ -742,18 +744,19 @@ export class MapView {
         cv.setPointerCapture(e.pointerId);
         return this.draw();
       }
-      /* Sobre un muro libre, la goma y la puerta actúan sobre él */
-      if (this.mode === "dm" && (this.tool === "erase" || this.tool === "door") && this.freeWallAt(p.fx, p.fy)) {
-        if (this.tool === "door") return this.opts.onWallDoor && this.opts.onWallDoor(p.fx, p.fy);
+      /* Sobre un muro libre, la goma, la puerta y la ventana actúan sobre él */
+      const opening = this.tool === "door" || this.tool === "window";
+      if (this.mode === "dm" && (this.tool === "erase" || opening) && this.freeWallAt(p.fx, p.fy)) {
+        if (opening) return this.opts.onWallDoor && this.opts.onWallDoor(p.fx, p.fy);
         this.painting = "eraseFree";
         this.opts.onWallCut && this.opts.onWallCut(p.fx, p.fy);
         cv.setPointerCapture(e.pointerId);
         return;
       }
-      if (this.mode === "dm" && (this.tool === "wall" || this.tool === "door" || this.tool === "erase")) {
+      if (this.mode === "dm" && (this.tool === "wall" || opening || this.tool === "erase")) {
         this.painting = this.tool;
-        /* La puerta vale también en diagonal; la goma quita lo que haya */
-        this.opts.onEdge && this.opts.onEdge(this.edgeAt(p.fx, p.fy, this.tool === "door" ? "any" : this.tool === "erase" ? "existing" : false), this.tool);
+        /* Puerta y ventana valen también en diagonal; la goma quita lo que haya */
+        this.opts.onEdge && this.opts.onEdge(this.edgeAt(p.fx, p.fy, opening ? "any" : this.tool === "erase" ? "existing" : false), this.tool);
         cv.setPointerCapture(e.pointerId);
         return;
       }
@@ -1696,7 +1699,7 @@ export class MapView {
     /* Los muros rectos, todos de un trazo */
     ctx.lineWidth = thick;
     ctx.lineCap = "round";
-    for (const [list, tone, dash] of [[solid, COLORS.wall, []], [glass, COLORS.doorOpen, [thick, thick * 1.6]]]) {
+    for (const [list, tone, dash] of [[solid, COLORS.wall, []], [glass, COLORS.window, []]]) {
       if (!list.length) continue;
       ctx.strokeStyle = tone;
       ctx.setLineDash(dash);
@@ -1713,8 +1716,8 @@ export class MapView {
     ctx.lineWidth = thick;
     for (const w of map.walls || []) {
       const type = w.type || "wall";
-      ctx.strokeStyle = type === "door" ? COLORS.door : type === "doorOpen" ? COLORS.doorOpen : COLORS.wall;
-      ctx.setLineDash(type === "doorOpen" ? [thick, thick * 1.6] : type === "window" ? [thick * 0.6, thick] : []);
+      ctx.strokeStyle = type === "door" ? COLORS.door : type === "doorOpen" ? COLORS.doorOpen : type === "window" ? COLORS.window : COLORS.wall;
+      ctx.setLineDash(type === "doorOpen" ? [thick, thick * 1.6] : []);
       ctx.beginPath();
       w.points.forEach(([px, py], i) => (i ? ctx.lineTo(X(px), Y(py)) : ctx.moveTo(X(px), Y(py))));
       ctx.stroke();

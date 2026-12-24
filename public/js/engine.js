@@ -1306,6 +1306,12 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         if (doc.log.length > 150) doc.log = doc.log.slice(-150);
         break;
       }
+      /* La party olvida dónde vio a cada criatura. Las que tenga delante las
+         vuelve a apuntar observe() en esta misma vuelta. */
+      case "foes.forget":
+        if (!dm) return "Solo el DM";
+        for (const c of doc.chars) if (c.kind === "monster") { c.discovered = false; c.lastSeen = null; }
+        break;
       case "log.clear":
         if (!dm) return "Solo el DM";
         doc.log = [];
@@ -1428,7 +1434,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         const mp = doc.maps.find(x => x.id === (op.mapId || doc.session.activeMapId));
         if (!mp) return "No existe ese mapa";
         if (!Number.isFinite(+op.x) || !Number.isFinite(+op.y)) return null;
-        const next = doorAt(mp.walls || [], +op.x, +op.y);
+        const next = doorAt(mp.walls || [], +op.x, +op.y, 0.3, 1, op.kind === "window" ? "window" : "door");
         if (next) mp.walls = next.slice(0, MAX_WALLS);
         break;
       }
@@ -1608,9 +1614,10 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         /* La biblioteca no se deshace: escribir en un cuaderno no debe
            comerse el «deshacer» de la partida, ni deshacer la partida
            borrar lo escrito después */
-        const library = doc.library;
+        const library = doc.library, artSet = doc.session.artSet;
         doc = JSON.parse(prev);
         doc.library = library;
+        doc.session.artSet = artSet;   // se elige en los ajustes de la campaña, no se deshace
         logEpoch++;
         return "SKIP_HISTORY";
       }
@@ -1646,11 +1653,14 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         if (!dm) return "Solo el DM";
         doc.library = (doc.library || []).filter(x => x.id !== op.id);
         break;
-      case "doc.replace":
+      case "doc.replace": {
         if (!dm) return "Solo el DM";
+        const artSet = doc.session.artSet;   // es de la campaña, no de la copia que se carga
         doc = await absorbImages(migrate(op.doc));
+        doc.session.artSet = artSet;
         logEpoch++;
         break;
+      }
       default:
         return "Operación desconocida: " + op.type;
     }

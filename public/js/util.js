@@ -1,5 +1,6 @@
 /* Piezas pequeñas que usan todas las vistas. */
 
+import { altImage } from "./conjuntos.js";
 export const $ = (sel, root = document) => root.querySelector(sel);
 import { icon } from "./icons.js";
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -145,6 +146,7 @@ export function reparentOverlays(doc = typeof document !== "undefined" ? documen
   let moved = 0;
   for (const node of nodes) {
     if (nodes.some(other => other !== node && other.contains && other.contains(node))) continue;
+    if (hasClass(node, "docked")) continue;      // el bestiario acoplado tiene su columna
     /* La estantería se queda en el body, no entra en el tablero. */
     const target = hasClass(node, "shelf") ? doc.body : host;
     if (!target || node === target || node.parentNode === target) continue;
@@ -346,7 +348,7 @@ export function shrinkImage(file, maxSide) {
    («bestiario/goblin-head.svg») y se piden tal cual. */
 const localImages = new Map();
 export const registerLocalImage = (id, url) => localImages.set(id, url);
-export const imgURL = id => (id ? localImages.get(id) || (String(id).includes("/") ? id : "img/" + id) : "");
+export const imgURL = id => (id ? localImages.get(id) || (String(id).includes("/") ? altImage(id) : "img/" + id) : "");
 
 /* ---------- Fechas ---------- */
 export const hhmm = ts => new Date(ts).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });

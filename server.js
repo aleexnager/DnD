@@ -39,8 +39,10 @@ import { createCampaigns } from "./public/js/campanas.js";
 import { createUpdater } from "./servidor/actualizador.js";
 import { createRelay, isRelay } from "./servidor/relevo.js";
 import { addressReady } from "./servidor/tunel.js";
+import { folderId } from "./servidor/ventana.js";
 import { fixedReady, KEY_REFUSED, keyRefused, LOCAL_PORT, mergeFixed, readFixed, refusedTwice, whyNot, writeFixed } from "./servidor/direccion.js";
 import { packGame, unpackGame } from "./public/js/paquete.js";
+import { clientKey, loopback } from "./servidor/quien.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, "public");
@@ -63,6 +65,9 @@ const CERT = process.env.MESA_CERT || arg("cert", "");
 const KEY = process.env.MESA_KEY || arg("key", "");
 /* La aplicación de escritorio arranca este servidor como hijo suyo y le habla
    por el canal de Node (escritorio/principal.js) */
+/* Abierta desde el icono, sin instalar: el pase con el que entra su ventana */
+const WINDOW_PASS = process.env.MESA_VENTANA || "";
+let windowQuit = false;
 const IN_APP = process.env.MESA_APP === "1" && typeof process.send === "function";
 const INTERNET = argv.includes("--internet") || process.env.MESA_INTERNET === "1";
 const QUIET_NEWS = argv.includes("--sin-novedades") || process.env.MESA_SIN_NOVEDADES === "1";
@@ -191,6 +196,9 @@ function broadcastPresence(game) {
 /* ---------- El launcher en directo ----------
    Quien está en el launcher ve al momento qué campaña empieza, quién ha
    cogido cada personaje y, si es el DM, cómo va una actualización. */
+/* Páginas abiertas en este mismo ordenador, para saber si la ventana sigue ahí */
+const herePages = new Set();
+const seeHere = (req, res) => { if (!fromHere(req)) return; herePages.add(res); res.on("close", () => herePages.delete(res)); };
 const watchers = new Set();     // { res, key, token, last }
 let lobbyTimer = null;
 function lobbySoon() {
@@ -326,7 +334,9 @@ function serveStatic(req, res, file) {
 const clientOf = token => (table.find(token) || {}).client;
 
 /* Quién llama, para contar intentos fallidos. Detrás del túnel todo llega
-   desde este mismo ordenador, así que se usa la cabecera que pone Cloudflare. */
+   desde este mismo ordenador, así que se usa la cabecera que pone Cloudflare,
+   pero solo si quien conecta es este ordenador: en la red local cualquiera
+   puede inventarse esa cabecera y saltarse la espera cambiando de valor. */
 const pinFails = new Map();
 const PIN_WAIT = "Demasiados intentos con el código del DM. Espera unos minutos.";
 const pinBlocked = who => { const t = pinFails.get(who); return !!t && t.n >= 5 && Date.now() - t.since < 10 * 60 * 1000; };
@@ -335,17 +345,13 @@ function pinFailed(who) {
   const t = old && Date.now() - old.since < 10 * 60 * 1000 ? old : { n: 0, since: Date.now() };
   t.n++;
   pinFails.set(who, t);
+  if (pinFails.size > 512) for (const [k, v] of pinFails) if (Date.now() - v.since >= 10 * 60 * 1000) pinFails.delete(k);
 }
-function clientKey(req) {
-  const h = req.headers;
-  return String(h["cf-connecting-ip"] || String(h["x-forwarded-for"] || "").split(",")[0] || req.socket.remoteAddress || "?").trim();
-}
-
 /* ¿Se pide desde este mismo ordenador? Lo que entra por el túnel también llega
    de 127.0.0.1, pero trae las cabeceras de Cloudflare y otro nombre. */
 function fromHere(req) {
-  const h = req.headers, ip = String(req.socket.remoteAddress || "").replace(/^::ffff:/, "");
-  return (ip === "127.0.0.1" || ip === "::1") && !h["cf-connecting-ip"] && !h["cf-ray"] && !h["x-forwarded-for"]
+  const h = req.headers;
+  return loopback(req) && !h["cf-connecting-ip"] && !h["cf-ray"] && !h["x-forwarded-for"]
     && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(String(h.host || ""));
 }
 
@@ -371,6 +377,7 @@ const handler = async (req, res) => {
     /* Con las direcciones de red del DM: «localhost» no le sirve a nadie más */
     if (p === "/api/hello") {
       res.setHeader("X-Mesa", MESA_ID);
+      if (fromHere(req)) res.setHeader("X-Mesa-Carpeta", folderId(DATA));
       const game = table.live() || [...table.games.values()].find(g => !g.meta.hidden);
       return json(res, 200, { ...(game ? game.engine.hello() : { title: "Mesa", players: [], locked: false }), ...lobbyPayload(""), version: APP_VERSION });
     }
@@ -383,6 +390,7 @@ const handler = async (req, res) => {
       res.write(": mesa\n\n");
       const w = { res, key: url.searchParams.get("key") || "", token: url.searchParams.get("token") || "", last: "" };
       watchers.add(w);
+      seeHere(req, res);
       /* Con personaje elegido, el puesto queda guardado mientras siga aquí */
       const mine = table.find(w.token);
       if (mine && mine.client.role === "player") table.setWaiting(mine.client, true);
@@ -407,6 +415,25 @@ const handler = async (req, res) => {
       if (!key) { pinFailed(who); return json(res, 403, { error: "El código del DM no coincide" }); }
       pinFails.delete(who);
       return json(res, 200, { key });
+    }
+
+    /* La ventana que abre el icono (servidor/ventana.js). El pase cambia en cada
+       arranque y solo vale en este ordenador. */
+    if (p === "/api/launcher/ventana" && req.method === "POST") {
+      const body = JSON.parse((await readBody(req, 8192)).toString() || "{}");
+      if (!WINDOW_PASS || body.pass !== WINDOW_PASS || !fromHere(req)) return json(res, 403, { error: "Solo desde la ventana de Mesa" });
+      if (body.action === "codigo") return json(res, 200, { pin: table.pin });
+      if (body.action === "cerrar") windowQuit = true;
+      const open = { partidas: DATA, fotos: FOTOS, registro: process.env.MESA_REGISTRO }[body.action];
+      if (open) {
+        if (body.action === "fotos") await mkdir(open, { recursive: true });
+        const [bin, args] = process.platform !== "win32" ? ["xdg-open", [open]] : body.action === "registro" ? ["notepad.exe", [open]] : ["explorer.exe", [open]];
+        const child = spawn(bin, args, { detached: true, stdio: "ignore" });
+        child.on("error", () => {});
+        child.unref();
+      }
+      const live = table.live();
+      return json(res, 200, { ok: true, here: herePages.size, players: live ? [...live.engine.clients.values()].filter(c => c.role !== "dm" && c.online).length : 0, quit: windowQuit });
     }
 
     if (p === "/api/launcher/op" && req.method === "POST") {
@@ -545,6 +572,7 @@ const handler = async (req, res) => {
       res.write(": mesa\n\n");
       if (client.res && client.res !== res) { try { client.res.end(); } catch {} }
       client.res = res;
+      seeHere(req, res);
       engine.setOnline(client, true);
       engine.refresh();     // quien acaba de entrar recibe la visibilidad de ahora, no la de antes
       client.syncProto = url.searchParams.get("sync") === "2" ? 2 : 1;

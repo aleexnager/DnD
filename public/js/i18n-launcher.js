@@ -1,6 +1,7 @@
 /* Inglés del launcher, las campañas, el actualizador y los efectos de combate */
 export const LAUNCHER_EN = {
   "Castillo del lago": "Lakeside castle", "Ojo del dragón": "Dragon's eye", "Bosque lunar": "Moonlit forest", "Faro en la tormenta": "Lighthouse in the storm", "Cripta": "Crypt", "Portal": "Portal",
+  "Ciudad del desierto": "Desert city", "Paso nevado": "Snowy pass", "Robledal antiguo": "Ancient oakwood", "Capital del reino": "Kingdom's capital", "Aldea del pantano": "Swamp village", "Campos de trigo": "Wheat fields", "Fiordo del norte": "Northern fjord", "Costa del volcán": "Volcano coast", "Ruinas del templo": "Temple ruins", "Ciudad minera": "Mining town", "Puerto al atardecer": "Harbour at sunset",
   "Campañas": "Campaigns", "Campaña": "Campaign", "Nueva campaña": "New campaign", "Resumen": "Overview", "Novedades": "What's new", "Cómo entrar": "How to join",
   "Quitar el sonido": "Mute", "Poner el sonido de la escena": "Play the scene's sound", "Mover la escena": "Animate the scene", "Parar la escena": "Pause the scene",
   "No se encuentra el servidor. ¿Está abierta la ventana de Mesa?": "The server can't be found. Is the Mesa window open?",
@@ -11,7 +12,7 @@ export const LAUNCHER_EN = {
   "Creador de personajes": "Character creator", "Hazte un héroe paso a paso": "Build a hero step by step",
   "Sin conexión": "Offline", "Conectado": "Connected", "Se vuelve a intentar solo": "It retries by itself", "Esperando al DM": "Waiting for the DM",
   "Entrar como DM": "Join as DM", "En la versión de prueba no hace falta código.": "The demo needs no code.", "Con el código que sale en la ventana de Mesa": "With the code shown in the Mesa window",
-  "Continuar": "Continue", "Tus jugadores ya pueden entrar": "Your players can join now", "Iniciar sesión": "Start session", "La campaña que está en directo se cerrará": "The campaign that is live will close",
+  "Continuar": "Continue", "Tus jugadores ya pueden entrar": "Your players can join now", "Empezar partida": "Start the game", "La campaña que está en directo se cerrará": "The campaign that is live will close",
   "Tus jugadores entran en cuanto la inicies": "Your players join as soon as you start it", "Pídele al DM que la abra": "Ask the DM to open it",
   "Proyectar": "Project", "Doble clic para pantalla completa": "Double click for full screen", "La pantalla se encenderá sola": "The screen will turn on by itself",
   "Jugar": "Play", "Entrar sin personaje": "Join without a character", "O elige uno de la lista antes de entrar": "Or pick one from the list before joining",
@@ -64,6 +65,7 @@ export const LAUNCHER_EN = {
   "Imágenes o sonidos que no se han podido traer:": "Images or sounds that couldn't be imported:", "Esto no existe en esta versión y no se ha traído:": "This doesn't exist in this version and wasn't imported:",
   "La mina perdida": "The lost mine", "Traer de un archivo": "Import from a file", "Una campaña exportada, de esta versión o de otra, o una copia antigua": "An exported campaign, from this version or another, or an old backup", "Crear campaña": "Create campaign",
   "Abrir en otra ventana": "Open in another window", "Preparar en otra ventana": "Prepare in another window",
+  "Cerrar Mesa": "Close Mesa", "Se guarda todo. Quien esté jugando se quedará sin conexión hasta que la vuelvas a abrir.": "Everything is saved. Anyone playing will lose their connection until you open it again.",
   "La aplicación": "The app", "Abrir la carpeta de mis partidas": "Open my games folder", "Abrir la carpeta de fotos": "Open the pictures folder",
   "Traer partidas de otra carpeta de Mesa": "Bring games from another Mesa folder", "Ver el registro del servidor": "View the server log", "Acerca de Mesa": "About Mesa",
   "Usar mi propio dominio": "Use my own domain", "Configurar la dirección fija": "Set up the fixed address", "Dirección fija": "Fixed address", "Dirección": "Address",
@@ -108,7 +110,10 @@ export const LAUNCHER_EN = {
   "Tus campañas y las novedades. La sesión sigue en directo": "Your campaigns and what's new. The session stays live", "Tus campañas y las novedades": "Your campaigns and what's new",
   "Se guarda todo y los jugadores vuelven al launcher": "Everything is saved and players go back to the launcher", "Sesión en directo: tus jugadores ya pueden entrar": "Session live: your players can join now",
   /* Combate */
-  "Falla": "Miss", "¡Crítico!": "Critical!", "Cae ante": "Falls to", "¡Sube de nivel!": "Level up!"
+  "Falla": "Miss", "¡Crítico!": "Critical!", "Cae ante": "Falls to", "¡Sube de nivel!": "Level up!",
+  "Arte": "Art", "Arte nuevo": "New art", "Oficial": "Official", "Nuevo": "New",
+  "Apagado se juega con el arte oficial. Encendido cambian 84 criaturas, 9 clases y 8 trasfondos.": "Off, you play with the official art. On, 84 creatures, 9 classes and 8 backgrounds change.",
+  "Para cambiarlo, termina antes la sesión.": "To change it, end the session first."
 };
 export const LAUNCHER_PATTERNS = [
   [/^La dirección (\S+) todavía no existe\. En Cloudflare, el túnel necesita una ruta con ese nombre\.$/, "The address $1 doesn't exist yet. In Cloudflare, the tunnel needs a route with that name."],

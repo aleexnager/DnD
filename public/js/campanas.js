@@ -17,10 +17,13 @@
      readLegacy()                        la partida única de antes de la 2.31 */
 
 import { createEngine } from "./engine.js";
+import { artSetOK } from "./conjuntos.js";
 import { migrate, emptyDoc } from "./schema.js";
+import { DEFAULT_SCENE } from "./escena-inicial.js";
 
 /* Los fondos animados del launcher (escenas.js) y los emblemas (icons.js) */
-export const SCENE_IDS = ["castillo", "dragon", "bosque", "tormenta", "cripta", "portal"];
+export const SCENE_IDS = ["castillo", "dragon", "bosque", "tormenta", "cripta", "portal",
+  "desierto", "paso", "robledal", "capital", "pantano", "llanura", "fiordo", "costa", "ruinas", "minas", "puerto"];
 export const EMBLEM_IDS = ["shield", "swords", "crown", "skull", "fire", "moon", "leaf", "wand", "star", "key", "book", "globe", "cave", "eye", "zap", "drop"];
 export const MAX_CAMPAIGNS = 24;
 
@@ -86,7 +89,7 @@ export function createCampaigns({ rid, storage, absorbImages = async d => d, onP
          primera campaña, en directo, para que nadie note el cambio */
       const old = await storage.readLegacy();
       index.pin = (old && old.pin) || fixedPin;
-      const meta = { ...normalizeMeta({ scene: "castillo", emblem: "shield" }), id: newId() };
+      const meta = { ...normalizeMeta({ scene: DEFAULT_SCENE, emblem: "shield" }), id: newId() };
       const doc = old ? await absorbImages(migrate(old.doc || old)) : emptyDoc();
       wire(meta, { doc, clients: old && old.clients });
       if (old) { meta.played = Date.now(); index.live = meta.id; }
@@ -213,7 +216,7 @@ export function createCampaigns({ rid, storage, absorbImages = async d => d, onP
     const byId = new Map(doc.chars.map(c => [c.id, c]));
     const pres = engine.presence();
     const out = {
-      art: doc.session.creatorArt || {},
+      art: doc.session.creatorArt || {}, artSet: doc.session.artSet || "",
       id: meta.id, title: h.title, scene: meta.scene, emblem: meta.emblem, tagline: meta.tagline,
       live: isLive(game), locked: h.locked, played: meta.played,
       dmOn: pres.some(p => p.role === "dm"),
@@ -246,6 +249,7 @@ export function createCampaigns({ rid, storage, absorbImages = async d => d, onP
     const meta = { ...normalizeMeta({ scene, emblem, tagline, hidden }, games.size), id: newId() };
     const fresh = doc || emptyDoc();
     if (text(title, 60)) fresh.session.title = text(title, 60);
+    if (raw && "artSet" in raw) fresh.session.artSet = artSetOK(raw.artSet);
     const game = wire(meta, { doc: fresh });
     saveNow(game).catch(() => {});
     saveIndex().catch(() => {});
@@ -261,9 +265,12 @@ export function createCampaigns({ rid, storage, absorbImages = async d => d, onP
     if ("tagline" in fields) m.tagline = text(fields.tagline, 180);
     if ("hidden" in fields) m.hidden = !!fields.hidden;
     if ("title" in fields && text(fields.title, 60)) { game.engine.doc = { ...game.engine.doc, session: { ...game.engine.doc.session, title: text(fields.title, 60) } }; save(game); }
+    /* Las imágenes se eligen antes de empezar: con gente jugando no se cambian */
+    const art = "artSet" in fields && !isLive(game);
+    if (art) { game.engine.doc = { ...game.engine.doc, session: { ...game.engine.doc.session, artSet: artSetOK(fields.artSet) } }; save(game); }
     saveIndex().catch(() => {});
     onLobby();
-    return { id, titled: "title" in fields };
+    return { id, titled: "title" in fields || art };
   }
   function duplicate(id) {
     const game = games.get(id);
