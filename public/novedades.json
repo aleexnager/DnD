@@ -35,7 +35,7 @@
           "es": "El mar, los ríos y la lava dibujados se mueven con oleaje, espuma y grietas que laten.",
           "en": "Drawn sea, rivers and lava move with swell, foam and pulsing cracks." }
       ],
-      "datos": {"estado": "igual", "es": "Nada que hacer. Los planos guardados se abren igual, con el aspecto nuevo. Un mapa que ya esté en uso no cambia hasta que vuelvas a pulsar «Usar en este mapa». La descarga pesa más: los escenarios ocupan unos 50 MB.", "en": "Nothing to do. Saved plans open as before, with the new look. A map already in use does not change until you press “Use on this map” again. The download is bigger: the scenarios take about 50 MB."}
+      "datos": {"estado": "igual", "es": "Nada que hacer. Los planos guardados se abren igual, con el aspecto nuevo. Un mapa que ya esté en uso no cambia hasta que vuelvas a pulsar «Usar en este mapa». La descarga pesa más: los escenarios ocupan unos 25 MB.", "en": "Nothing to do. Saved plans open as before, with the new look. A map already in use does not change until you press “Use on this map” again. The download is bigger: the scenarios take about 25 MB."}
     },
     {
       "version": "2.37.0",

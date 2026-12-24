@@ -29,9 +29,10 @@ void main() {
   vec2 lava = (vec2(n(c * .9 + uT * .1), n(c * .9 + 30. - uT * .08)) - .5) * .2;
   vec2 d = water * m.r + leaf * m.g + lava * m.b;
   vec3 col = texture2D(uImg, (c + d) * uScale + uOff).rgb;
-  float g = n(c * 2.6 + uT * vec2(.55, .2)) * n(c * 3.1 - uT * vec2(.3, .5));
+  vec2 q = c + w1 * 1.3 + w2 * .4;
+  float g = (1. - abs(2. * n(q * 1.7 + uT * vec2(.22, .1)) - 1.)) * (1. - abs(2. * n(q * 2.3 - uT * vec2(.12, .2)) - 1.));
   float lum = dot(col, vec3(.3, .59, .11));
-  col += m.r * pow(g, 3.) * (.35 + lum) * vec3(.62, .78, .85);
+  col += m.r * pow(g, 5.) * (.05 + lum * .4) * vec3(.62, .78, .85);
   col *= 1. + m.b * lum * (.45 * sin(uT * .9 + n(c * .6) * 9.) + .25 * (n(c * 2. + uT * .7) - .5));
   float k = smoothstep(.03, .3, a);
   gl_FragColor = vec4(min(col, 1.) * k, k);
