@@ -121,7 +121,7 @@ export const uidF = () => Math.random().toString(36).slice(2, 10);
 
 export function newDesign({ cols = 28, rows = 18, preset = "mazmorra", scene = "", atmos } = {}) {
   return {
-    v: DESIGN_VERSION, cols, rows, scene, atmos: normalizeAtmos(atmos),
+    v: DESIGN_VERSION, cols, rows, scene, base: null, atmos: normalizeAtmos(atmos),
     style: { preset, custom: {} },
     layers: [
       { id: uidF(), name: "Suelo y paredes", visible: true, locked: false, opacity: 1, items: [] },
@@ -137,12 +137,34 @@ const pts = (list, max = 600) => (Array.isArray(list) ? list : []).slice(0, max)
   .filter(p => Array.isArray(p) && Number.isFinite(+p[0]) && Number.isFinite(+p[1]))
   .map(p => [Math.round(+p[0] * 1000) / 1000, Math.round(+p[1] * 1000) / 1000]);
 
+/* El fondo fotográfico: un escenario de la biblioteca (scene) o una imagen
+   propia (img, el archivo subido), en casillas, con su espejo y sus ajustes de
+   color. sun es hacia dónde caen las sombras de la foto y cuánto se alargan,
+   para que las de los objetos que se pongan encima vayan igual. */
+export function normalizeBase(raw, cols, rows) {
+  if (!raw || typeof raw !== "object") return null;
+  const scene = /^[a-z]{2,20}$/.test(raw.scene) ? raw.scene : "", img = scene ? "" : String(raw.img || "").slice(0, 200);
+  if (!scene && !img) return null;
+  const sun = Array.isArray(raw.sun) && raw.sun.length === 3 ? raw.sun.map(v => clampN(num(v), -3, 3)) : null;
+  return { scene, img, x: num(raw.x), y: num(raw.y), w: clampN(num(raw.w, cols), 1, 300), h: clampN(num(raw.h, rows), 1, 300),
+    flipX: !!raw.flipX, flipY: !!raw.flipY, sun, ...normalizeTint(raw) };
+}
+/* Tono (grados), saturación, brillo, contraste y opacidad */
+export const normalizeTint = raw => ({ hue: clampN(num(raw.hue), -180, 180), sat: clampN(num(raw.sat, 1), 0, 2), bri: clampN(num(raw.bri, 1), 0.2, 2),
+  con: clampN(num(raw.con, 1), 0.3, 2), alpha: clampN(num(raw.alpha, 1), 0.1, 1) });
+
 export const SHAPES = ["rect", "ellipse", "poly", "cells", "cave"];
 export const DOOR_KINDS = ["door", "open", "double", "secret", "portcullis", "arch", "window"];
 
+/* Las piezas que cuentan: ni las ocultas ni las de capas ocultas */
+export const shownItems = design => design.layers.filter(l => l.visible).flatMap(l => l.items.filter(it => !it.hidden));
+
 /* Deja una pieza en forma, venga de donde venga (un archivo, el portapapeles) */
 export function normalizeItem(raw = {}) {
-  const base = { id: String(raw.id || uidF()).slice(0, 20), type: raw.type };
+  /* ghost: el muro, la puerta o la luz que ya está en la foto de fondo. No se
+     pinta, pero en Mesa cuenta como cualquier otro. */
+  const base = { id: String(raw.id || uidF()).slice(0, 20), type: raw.type, ...(raw.hidden ? { hidden: true } : {}),
+    ...(raw.ghost && ["wall", "door", "light"].includes(raw.type) ? { ghost: true } : {}) };
   switch (raw.type) {
     case "floor": case "water": case "area":
       return {
@@ -161,8 +183,9 @@ export function normalizeItem(raw = {}) {
         x1: num(raw.x1), y1: num(raw.y1), x2: num(raw.x2, 1), y2: num(raw.y2) };
     case "prop":
       return { ...base, kind: String(raw.kind || "barrel").slice(0, 24), x: num(raw.x), y: num(raw.y),
-        rot: num(raw.rot) % 360, scale: clampN(num(raw.scale, 1), 0.2, 8), color: /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : "",
-        flip: !!raw.flip, tone: clampN(num(raw.tone), -1, 1), alpha: clampN(num(raw.alpha, 1), 0.1, 1) };
+        rot: num(raw.rot) % 360, scale: clampN(num(raw.scale, 1), 0.1, 40), color: /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : "",
+        flip: !!raw.flip, tone: clampN(num(raw.tone), -1, 1), ...normalizeTint(raw),
+        ...(raw.kind === "img" ? { img: String(raw.img || "").slice(0, 200), name: String(raw.name || "").slice(0, 60), ar: clampN(num(raw.ar, 1), 0.05, 20) } : {}) };
     case "text":
       return { ...base, text: String(raw.text || "").slice(0, 120), x: num(raw.x), y: num(raw.y), size: clampN(num(raw.size, 0.7), 0.2, 6),
         color: /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : "", align: ["left", "center", "right"].includes(raw.align) ? raw.align : "center",
@@ -185,6 +208,7 @@ export function normalizeItem(raw = {}) {
 export function normalizeDesign(raw = {}) {
   const d = newDesign({ cols: clampN(Math.trunc(num(raw.cols, 28)), 5, 150), rows: clampN(Math.trunc(num(raw.rows, 18)), 5, 150) });
   d.scene = typeof raw.scene === "string" ? raw.scene.slice(0, 20) : "";
+  d.base = normalizeBase(raw.base, d.cols, d.rows);
   d.atmos = normalizeAtmos(raw.atmos);
   d.style = { preset: STYLES[raw.style && raw.style.preset] ? raw.style.preset : "pergamino",
     custom: raw.style && typeof raw.style.custom === "object" && raw.style.custom ? { ...raw.style.custom } : {} };
@@ -269,6 +293,7 @@ function sdf(it, x, y) {
 /* Caja de una pieza, en casillas, con margen para la rugosidad */
 export function boundsOf(it) {
   if (it.type === "door") return { x: Math.min(it.x1, it.x2) - 0.3, y: Math.min(it.y1, it.y2) - 0.3, w: Math.abs(it.x2 - it.x1) + 0.6, h: Math.abs(it.y2 - it.y1) + 0.6 };
+  if (it.type === "prop" && it.kind === "img") { const a = it.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), h = it.scale / it.ar, w = it.scale * c + h * s, t = it.scale * s + h * c; return { x: it.x - w / 2, y: it.y - t / 2, w, h: t }; }
   if (it.type === "prop") { const s = 0.5 * it.scale + 0.1; return { x: it.x - s, y: it.y - s, w: 2 * s, h: 2 * s }; }
   if (it.type === "light") return { x: it.x - 0.4, y: it.y - 0.4, w: 0.8, h: 0.8 };
   if (it.type === "text") { const w = Math.max(1, it.text.length * it.size * 0.55); return { x: it.x - (it.align === "center" ? w / 2 : it.align === "right" ? w : 0), y: it.y - it.size * 0.8, w, h: it.size * 1.1 }; }
@@ -554,7 +579,7 @@ function wallLines(design, items, doors) {
 /* Lo que el plano le da a Mesa: muros libres (paredes, puertas, ventanas) y
    las casillas de luz si se quiere. */
 export function toMesa(design, { lights = false } = {}) {
-  const items = design.layers.filter(l => l.visible).flatMap(l => l.items), walls = [];
+  const items = shownItems(design), walls = [];
   for (const it of items) if (it.type === "wall" && it.kind === "window" && it.points.length > 1) walls.push({ type: "window", points: it.smooth ? smoothPath(it.points, false, 6) : it.points });
   const doors = items.filter(it => it.type === "door");
   for (const d of doors) if (DOOR_TYPE[d.kind]) walls.push({ type: DOOR_TYPE[d.kind], points: [[d.x1, d.y1], [d.x2, d.y2]] });
@@ -583,7 +608,7 @@ function wallsForLight(design) {
   if (segs) return segs;
   /* Solo se cortan los huecos por los que pasa: junto a una puerta cerrada el
      muro sigue entero y no queda rendija */
-  const items = design.layers.filter(l => l.visible).flatMap(l => l.items), doors = items.filter(it => it.type === "door");
+  const items = shownItems(design), doors = items.filter(it => it.type === "door");
   const open = d => ["doorOpen", "window"].includes(DOOR_TYPE[d.kind]) || !DOOR_TYPE[d.kind];
   const lines = [...wallLines(design, items, doors.filter(open)), ...doors.filter(d => !open(d)).map(d => [[d.x1, d.y1], [d.x2, d.y2]])];
   segs = lines.flatMap(p => p.slice(1).map((q, i) => [p[i], q]));
@@ -632,7 +657,10 @@ export function lightPoly(design, x, y, r, max = Infinity) {
    Lo que se mueve en el plano, en el formato de mapfx.js: el agua y la
    marea, los ríos, el fuego de los objetos que arden y de las luces que
    titilan, y las zonas de niebla, bruma o humo. */
-const FIRE_PROPS = { torch: [0.4, 1.4, -0.14], brazier: [0.7, 1.8, 0], campfire: [0.9, 2.2, 0], chandelier: [0, 1.6, 0], candelabra: [0, 1.3, 0], fireplace: [0.6, 2.4, 0.12], lantern: [0, 1.2, 0] };
+const FIRE_PROPS = { torch: [0.4, 1.4, -0.14], brazier: [0.7, 1.8, 0], campfire: [0.9, 2.2, 0], chandelier: [0, 1.6, 0], candelabra: [0, 1.3, 0], fireplace: [0.6, 2.4, 0.12], lantern: [0, 1.2, 0],
+  candles: [0, 1.4, 0], candlestick: [0, 2, 0], oilLamp: [0, 2, 0], diyaLantern: [0, 2, 0], ironChandelier: [0, 2.6, 0], streetLamp: [0, 2.6, 0], forge: [0.4, 2, 0] };
+/* Lo que brilla solo, con su color y su alcance: late como la magia */
+const GLOW_PROPS = { crystals: ["#a78bff", 1.8], glowShrooms: ["#6fe3c8", 1.8], magicCircle: ["#8fb8ff", 1.1], portal: ["#b58bff", 1.4], crystalBall: ["#8fb8ff", 1.6], runestone: ["#7fd0ff", 1.3] };
 
 /* Un contorno, sin los tramos que van por el borde del plano: allí no hay
    orilla, se acaba el dibujo */
@@ -675,7 +703,7 @@ function wetAt(design, x, y) {
 
 export function fxOf(design) {
   const st = styleOf(design), s = solve(design), out = [];
-  const items = design.layers.filter(l => l.visible).flatMap(l => l.items);
+  const items = shownItems(design);
   const rect = [[0, 0], [design.cols, 0], [design.cols, design.rows], [0, design.rows]];
   const mode = st.waterMotion || "still";
   if (st.ground === "water") {
@@ -721,9 +749,8 @@ export function fxOf(design) {
       const [flame, glow, dy] = FIRE_PROPS[it.kind], a = (it.rot || 0) * Math.PI / 180, oy = dy * it.scale;
       out.push({ k: "fire", x: it.x - Math.sin(a) * oy, y: it.y + Math.cos(a) * oy, r: glow * Math.sqrt(it.scale), s: flame * it.scale, color: "#ffb057" });
     }
-    if (it.type === "light" && it.anim === "fire") out.push({ k: "fire", x: it.x, y: it.y, r: it.radius, s: 0, color: it.color });
-    if (it.type === "light" && it.anim === "steady") out.push({ k: "lamp", x: it.x, y: it.y, r: it.radius, color: it.color });
-    if (it.type === "light" && it.anim === "pulse") out.push({ k: "pulse", x: it.x, y: it.y, r: it.radius, color: it.color });
+    if (it.type === "prop" && GLOW_PROPS[it.kind]) out.push({ k: "pulse", x: it.x, y: it.y, r: GLOW_PROPS[it.kind][1] * Math.sqrt(it.scale), color: GLOW_PROPS[it.kind][0] });
+    if (it.type === "light") out.push({ k: { fire: "fire", pulse: "pulse" }[it.anim] || "lamp", x: it.x, y: it.y, r: it.radius, ...(it.anim === "fire" ? { s: 0 } : {}), ...(it.ghost ? { b: 1 } : {}), color: it.color });
     if (it.type === "fx") out.push({ k: it.kind, shape: it.shape, x: it.x, y: it.y, w: it.w, h: it.h, d: it.density, v: it.speed,
       color: it.color || (it.kind === "smoke" ? "#6f6a66" : it.kind === "mist" ? "#c9d6e3" : "#dfe4ea") });
   }
@@ -742,7 +769,7 @@ export function fxOf(design) {
    además estorbe la vista en Mesa */
 export function fxCells(design) {
   const cells = {};
-  for (const it of design.layers.filter(l => l.visible).flatMap(l => l.items)) {
+  for (const it of shownItems(design)) {
     if (it.type !== "fx") continue;
     for (let y = Math.floor(it.y); y < Math.ceil(it.y + it.h); y++) for (let x = Math.floor(it.x); x < Math.ceil(it.x + it.w); x++) {
       if (x < 0 || y < 0 || x >= design.cols || y >= design.rows) continue;
@@ -931,7 +958,7 @@ export function hitTest(design, x, y, { tol = 0.25 } = {}) {
     if (!layer.visible || layer.locked) continue;
     for (let k = layer.items.length - 1; k >= 0; k--) {
       const it = layer.items[k];
-      if (hitItem(it, x, y, tol)) return { layer, item: it };
+      if (!it.hidden && hitItem(it, x, y, tol)) return { layer, item: it };
     }
   }
   return null;

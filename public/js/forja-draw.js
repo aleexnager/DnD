@@ -6,9 +6,11 @@
    plano azul) son un plano dibujado: rayado de roca, trazos y símbolos. Los
    símbolos sirven además en los realistas mientras llega la imagen. */
 
-import { solve, styleOf, rng, smoothPath, polyOf, itemLoops, boundsOf, fxOf, floorAt } from "./forja-core.js";
+import { solve, shownItems, styleOf, rng, smoothPath, polyOf, itemLoops, boundsOf, fxOf, floorAt } from "./forja-core.js";
 import { matPattern, planPattern, hasMat, loadMats } from "./forja-mats.js";
-import { drawSprite, loadSprites, hashId } from "./forja-sprites.js";
+import { drawSprite, loadSprites, loadPictures, picture, recolor, plainTint, hashId, SPRITES } from "./forja-sprites.js";
+import { DECOR } from "./forja-props.js";
+import { imgURL } from "./util.js";
 import * as real from "./forja-real.js";
 import { drawFx } from "./mapfx.js";
 
@@ -297,6 +299,11 @@ export const PROPS = {
     P(ctx, () => { ctx.moveTo(-0.3, -0.3); ctx.lineTo(0.3, 0.3); ctx.moveTo(0.3, -0.3); ctx.lineTo(-0.3, 0.3); }); outline(ctx, c || "#a32020", 0.1);
   } }
 };
+/* Los del catálogo por entorno solo tienen imagen: en un plano a tinta se
+   pinta igual, sin color */
+for (const g of Object.values(DECOR)) for (const [k, [name, , size]] of Object.entries(g)) PROPS[k] = { name, size };
+PROPS.img = { name: "Imagen propia", size: 2 };
+
 export const PROP_GROUPS = [
   ["Mobiliario", ["table", "roundTable", "chair", "stool", "bench", "bed", "bookshelf", "cabinet", "rug", "throne", "counter", "fireplace", "banner"]],
   ["Enseres y almacén", ["barrel", "crate", "chest", "sacks", "basket", "bucket", "pot", "books", "shield", "weaponRack", "anvil", "cauldron", "spinningWheel", "cage", "hayBale", "cart"]],
@@ -305,7 +312,8 @@ export const PROP_GROUPS = [
   ["Luz y fuego", ["brazier", "campfire", "torch", "lantern", "candelabra", "chandelier"]],
   ["Naturaleza", ["tree", "palm", "deadTree", "bush", "fern", "grassTuft", "flowers", "reeds", "mushrooms", "log", "rock", "stalagmite", "rubble", "web"]],
   ["Barco y puerto", ["mast", "helm", "cannon", "boat", "ropeCoil"]],
-  ["Marcas", ["x"]]
+  ["Marcas", ["x"]],
+  ...Object.entries(DECOR).map(([g, list]) => [g, Object.keys(list)])
 ];
 
 /* Un objeto en su sitio: su imagen si el estilo es realista y ya ha llegado;
@@ -320,7 +328,8 @@ export function drawProp(ctx, it, ppc, st) {
   if (it.flip) ctx.scale(-1, 1);
   ctx.scale(ppc * it.scale, ppc * it.scale);
   ctx.imageSmoothingQuality = "high";
-  if (!(st.real && drawSprite(ctx, it))) {
+  if (!def.draw) drawSprite(ctx, st.real ? it : { ...it, sat: 0 });
+  else if (!(st.real && drawSprite(ctx, it))) {
     ctx.lineJoin = "round"; ctx.lineCap = "round";
     def.draw(ctx, st.wall, it.color, hashId(it.id));
   }
@@ -329,6 +338,8 @@ export function drawProp(ctx, it, ppc, st) {
 
 /* Las imágenes que pide un plano. Se resuelve con true si ha llegado alguna
    nueva y conviene repintar. */
+const sceneFile = (id, end) => new URL(`../escenas/${id}${end}.webp`, import.meta.url).href;
+const baseURL = b => (b.scene ? sceneFile(b.scene, "") : imgURL(b.img));
 const BEDS = { sea: "sand", swamp: "mud", still: "cave" }, WALLS = { stone: ["wallstone", "capstone"], wood: ["wallwood", "capwood"], rock: ["wallrock"] };
 export async function loadAssets(design) {
   const st = styleOf(design), items = design.layers.flatMap(l => l.items);
@@ -339,9 +350,60 @@ export async function loadAssets(design) {
     if (items.some(it => it.mat === "planks" && it.type === "path")) mats.push("capwood");
     if (st.ground === "water" || items.some(it => it.type === "water" || it.mat === "river")) mats.push(BEDS[st.waterMotion] || "cave", "oleaje");
   }
-  const got = await Promise.all([loadMats(mats.filter(Boolean)), st.real ? loadSprites(items.filter(it => it.type === "prop").map(it => it.kind)) : false]);
+  const got = await Promise.all([loadMats(mats.filter(Boolean)), loadSprites(items.filter(it => it.type === "prop" && (st.real || !PROPS[it.kind] || !PROPS[it.kind].draw)).map(it => it.kind)),
+    loadPictures([...(design.base ? [baseURL(design.base), ...(design.base.scene ? [sceneFile(design.base.scene, "-m")] : [])] : []), ...items.filter(it => it.kind === "img" && it.img).map(it => imgURL(it.img))])]);
   return got.some(Boolean);
 }
+
+/* ---------- El fondo fotográfico ---------- */
+let toned = { key: "", canvas: null };
+function placeBase(ctx, b, img, ppc) {
+  ctx.save();
+  ctx.translate((b.x + (b.flipX ? b.w : 0)) * ppc, (b.y + (b.flipY ? b.h : 0)) * ppc);
+  ctx.scale(b.flipX ? -1 : 1, b.flipY ? -1 : 1);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, 0, 0, b.w * ppc, b.h * ppc);
+  ctx.restore();
+}
+function drawBase(ctx, design, ppc) {
+  const b = design.base, img = b && picture(baseURL(b));
+  if (!img) return;
+  let src = img;
+  if (!plainTint(b)) {
+    const k = Math.min(1, b.w * ppc / img.width), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+    const key = [img.src, w, h, b.hue, b.sat, b.bri, b.con].join("|");
+    if (toned.key !== key) toned = { key, canvas: recolor(img, w, h, b) };
+    src = toned.canvas;
+  }
+  withAlpha(ctx, b.alpha, () => placeBase(ctx, b, src, ppc));
+}
+
+/* Lo que se mueve en la imagen: la máscara de la foto (rojo agua, verde
+   follaje, azul lava), menos lo que se le ha puesto encima, más el follaje de
+   los árboles y plantas colocados. null si no hay nada. */
+const LEAFY = new Set(["tree", "palm", "bush", "fern", "flowers", "grassTuft", "reeds", "banner", ...Object.keys(DECOR["Árboles y plantas"]).slice(0, 10), "junglePalm", "bigLeaves", "tropicalPlant", "anthurium", "pachira", "crops", "kelp", "anemone", "plantPot", "plantPot2"]);
+export function motionMask(design, S = 8) {
+  const items = shownItems(design), props = items.filter(it => it.type === "prop"), b = design.base;
+  const photo = b && b.scene ? picture(sceneFile(b.scene, "-m")) : null, green = props.filter(it => LEAFY.has(it.kind));
+  if (!photo && !green.length) return null;
+  S = Math.max(3, Math.min(S, Math.floor(400 / Math.max(design.cols, design.rows))));
+  const make = () => { const c = document.createElement("canvas"); c.width = design.cols * S; c.height = design.rows * S; return c; };
+  const c = make(), x = c.getContext("2d"), s = solve(design), st = { ...styleOf(design), real: true };
+  x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);
+  if (photo) placeBase(x, b, photo, S);
+  x.fillStyle = x.strokeStyle = "#000"; x.lineJoin = x.lineCap = "round";
+  for (const loops of [s.floorLoops, s.waterLoops, s.landLoops, ...items.filter(it => it.type === "area" && it.op !== "cut").map(it => itemLoops(it, design.cols, design.rows))]) x.fill(loopsPath(loops, S), "evenodd");
+  for (const it of items) if (it.type === "path" && it.points.length > 1) { x.lineWidth = it.width * S; x.stroke(linePath(lineOf(it), S)); }
+  const stamp = make(), y = stamp.getContext("2d");
+  for (const it of props) {
+    y.globalCompositeOperation = "source-over"; y.clearRect(0, 0, stamp.width, stamp.height);
+    drawProp(y, { ...it, alpha: 1, color: "", tone: 0, ...PLAIN }, S, st);
+    y.globalCompositeOperation = "source-in"; y.fillStyle = LEAFY.has(it.kind) ? "#0c0" : "#000"; y.fillRect(0, 0, stamp.width, stamp.height);
+    x.drawImage(stamp, 0, 0);
+  }
+  return c;
+}
+const PLAIN = { hue: 0, sat: 1, bri: 1, con: 1 };
 
 /* ---------- El plano entero ---------- */
 const FONTS = { serif: "Georgia, 'Palatino Linotype', serif", sans: "system-ui, sans-serif", mono: "'Courier New', monospace", hand: "'Segoe Print', 'Comic Sans MS', cursive" };
@@ -408,7 +470,7 @@ export function renderDesign(ctx, design, opts = {}) {
   const items = [];
   for (const layer of design.layers) {
     if (!layer.visible || layer.id === opts.hideLayer) continue;
-    for (const it of layer.items) items.push([layer, it]);
+    for (const it of layer.items) if (!it.hidden && !it.ghost) items.push([layer, it]);
   }
   ctx.save();
   (st.real ? renderReal : renderInk)(ctx, design, st, items, ppc, opts);
@@ -433,7 +495,7 @@ function renderReal(ctx, design, st, items, ppc, { grid, live }) {
   /* El terreno de fondo */
   ctx.fillStyle = st.ground === "water" ? st.water : hasMat(st.ground) ? planPattern(ctx, st.ground, ppc, W, H) : st.bg;
   ctx.fillRect(0, 0, W, H);
-  if (st.ground === "water") {
+  if (st.ground === "water" && !design.base) {
     /* El mar llena todo menos la tierra firme. Llega más allá del borde del
        plano, para que allí no parezca haber orilla. */
     real.water(ctx, design, ppc, st, x => {
@@ -441,12 +503,13 @@ function renderReal(ctx, design, st, items, ppc, { grid, live }) {
       x.globalCompositeOperation = "destination-out"; fillLoops(x, s.landLoops);
     });
   }
+  if (design.base) drawBase(ctx, design, ppc);
   for (const [layer, it] of items) {
     if (it.type !== "area" || it.op === "cut") continue;
     withAlpha(ctx, layer.opacity, () => real.blend(ctx, design, ppc, it.mat, x => fillLoops(x, itemLoops(it, design.cols, design.rows)),
       { box: boundsOf(it), soft: it.mat === "lava" ? 0.12 : 0.34, ragged: it.mat === "lava" ? 0.25 : 0.55 }));
   }
-  if (st.depths) real.depthsShade(ctx, design, ppc, s.floorLoops);
+  if (st.depths && !design.base) real.depthsShade(ctx, design, ppc, s.floorLoops);
   else if (st.shadow) real.buildingShadow(ctx, design, ppc, s.floorLoops, st);
 
   /* El suelo, y las salas con el suyo (una cocina de baldosas en una casa) */
@@ -513,6 +576,7 @@ function renderInk(ctx, design, st, items, ppc, opts) {
   const floorFill = hasMat(st.floorMat) ? planPattern(ctx, st.floorMat, ppc, W, H) : st.floor;
   ctx.fillStyle = hasMat(st.ground) ? planPattern(ctx, st.ground, ppc, W, H) : st.bg; ctx.fillRect(0, 0, W, H);
   if (st.ground === "water") drawWater(ctx, [[[0, 0], [design.cols, 0], [design.cols, design.rows], [0, design.rows]]], ppc, st, false);
+  if (design.base) drawBase(ctx, design, ppc);
 
   for (const [layer, it] of items) {
     if (it.type !== "area" || it.op === "cut") continue;

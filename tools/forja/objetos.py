@@ -94,16 +94,20 @@ def fin(o, m, bevel=0.0, smooth=False, seg=2):
         b = o.modifiers.new("b", "BEVEL"); b.width = bevel; b.segments = seg; b.limit_method = "ANGLE"
     if smooth: o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons))
     return o
+# Sin bpy.ops: cada operador recalcula la escena entera, y una mazmorra lleva cientos de piedras
+def raw(verts, faces, x, y, z, rot):
+    me = bpy.data.meshes.new("x"); me.from_pydata(verts, [], faces); o = bpy.data.objects.new("x", me); bpy.context.collection.objects.link(o); o.location = (x, y, z); o.rotation_euler = rot; o.matrix_world = Matrix.LocRotScale(o.location, o.rotation_euler, None); return o
 def box(x, y, z, w, d, h, m, rot=0, bevel=.01, tilt=(0, 0)):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, z + h / 2), rotation=(tilt[0], tilt[1], rot)); o = bpy.context.object; o.scale = (w, d, h)
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True); return fin(o, m, bevel)
+    a, b, c = w / 2, d / 2, h / 2; o = raw([(-a, -b, -c), (a, -b, -c), (a, b, -c), (-a, b, -c), (-a, -b, c), (a, -b, c), (a, b, c), (-a, b, c)], [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], x, y, z + h / 2, (tilt[0], tilt[1], rot)); return fin(o, m, bevel)
 def cyl(x, y, z, r, h, m, r2=None, v=40, bevel=.008, rot=(0, 0, 0), smooth=False):
-    bpy.ops.mesh.primitive_cone_add(vertices=v, radius1=r, radius2=r if r2 is None else r2, depth=h, location=(x, y, z + (h / 2 if rot == (0, 0, 0) else 0)), rotation=rot)
-    return fin(bpy.context.object, m, bevel, smooth)
+    r2 = r if r2 is None else r2; c = [(math.cos(k / v * 2 * math.pi), math.sin(k / v * 2 * math.pi)) for k in range(v)]
+    return fin(raw([(a * r, b * r, -h / 2) for a, b in c] + [(a * r2, b * r2, h / 2) for a, b in c], [list(range(v))[::-1], list(range(v, 2 * v))] + [(k, (k + 1) % v, v + (k + 1) % v, v + k) for k in range(v)], x, y, z + (h / 2 if tuple(rot) == (0, 0, 0) else 0), rot), m, bevel, smooth)
 def ball(x, y, z, r, m, s=(1, 1, 1)):
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=(x, y, z), segments=28, ring_count=16); o = bpy.context.object; o.scale = s; return fin(o, m, smooth=True)
+    n, k = 28, 16; v = [(0, 0, -r)] + [(math.sin(j / k * math.pi) * math.cos(i / n * 2 * math.pi) * r, math.sin(j / k * math.pi) * math.sin(i / n * 2 * math.pi) * r, -math.cos(j / k * math.pi) * r) for j in range(1, k) for i in range(n)] + [(0, 0, r)]; e = len(v) - 1; at = lambda j, i: 1 + (j - 1) * n + i % n
+    o = raw(v, [(0, at(1, i + 1), at(1, i)) for i in range(n)] + [(at(j, i), at(j, i + 1), at(j + 1, i + 1), at(j + 1, i)) for j in range(1, k - 1) for i in range(n)] + [(e, at(k - 1, i), at(k - 1, i + 1)) for i in range(n)], x, y, z, (0, 0, 0)); o.scale = s; return fin(o, m, smooth=True)
 def torus(x, y, z, r, t, m, rot=(0, 0, 0), s=(1, 1, 1)):
-    bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=t, location=(x, y, z), rotation=rot, major_segments=56, minor_segments=12); o = bpy.context.object; o.scale = s; return fin(o, m, smooth=True)
+    n, k = 56, 12; v = [(math.cos(i / n * 2 * math.pi) * (r + t * math.cos(j / k * 2 * math.pi)), math.sin(i / n * 2 * math.pi) * (r + t * math.cos(j / k * 2 * math.pi)), t * math.sin(j / k * 2 * math.pi)) for i in range(n) for j in range(k)]
+    o = raw(v, [(i * k + j, (i + 1) % n * k + j, (i + 1) % n * k + (j + 1) % k, i * k + (j + 1) % k) for i in range(n) for j in range(k)], x, y, z, rot); o.scale = s; return fin(o, m, smooth=True)
 def mesh(verts, faces, m, bevel=0.0, smooth=False):
     me = bpy.data.meshes.new("x"); me.from_pydata(verts, [], faces); me.update(); o = bpy.data.objects.new("x", me); bpy.context.collection.objects.link(o)
     bpy.context.view_layer.objects.active = o; return fin(o, m, bevel, smooth)
@@ -457,7 +461,7 @@ def deadTree(i):
     place([o for o in bpy.data.objects if o.type == "CURVE"], 1.1, 1.1)
 @prop(n=3, px=512)
 def palm(i):
-    R = random.Random(i + 3); g = [mat("leafy_grass", 3, c, .5, sat=.5) for c in ((.55, .85, .3), (.7, .95, .36), (.42, .68, .24))]; dry = mat(None, tint=(.35, .24, .1)); n = 15
+    R = random.Random(i + 3); g = [mat("leafy_grass", 3, c, .5, sat=.5) for c in ((.27, .47, .13), (.36, .54, .16), (.20, .36, .11))]; dry = mat(None, tint=(.35, .24, .1)); n = 15
     tube([(.05, .03, 0, .06), (.02, .02, .5, .045), (0, 0, .95, .042)], 1, mat("palm_bark", 1, (.9, .8, .7)))
     for k in range(n):
         a = k / n * 2 * math.pi + R.uniform(-.13, .13); L = R.uniform(.44, .56); low = k % 2; m = R.choice(g); c, s = math.cos(a), math.sin(a); bend = R.uniform(-.22, .22); spine = []
@@ -533,22 +537,26 @@ def render(name, i, out):
     spec["f"](i)
     sc.render.engine = "CYCLES"; sc.cycles.samples = 56; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 5; sc.cycles.transparent_max_bounces = 24; sc.render.threads_mode = "FIXED"; sc.render.threads = 1
     sc.render.film_transparent = True; sc.view_settings.view_transform = "Standard"; sc.render.resolution_x = sc.render.resolution_y = spec["px"]; sc.render.image_settings.color_mode = "RGBA"; sc.render.image_settings.file_format = "PNG"
-    cam = bpy.data.cameras.new("c"); cam.type = "ORTHO"; cam.ortho_scale = SPAN; cam.clip_end = 100; co = bpy.data.objects.new("c", cam); co.location = (0, 0, 20); sc.collection.objects.link(co); sc.camera = co
+    cam = bpy.data.cameras.new("c"); cam.type = "ORTHO"; cam.ortho_scale = SPAN * spec.get("cells", 1); cam.clip_end = 100; co = bpy.data.objects.new("c", cam); co.location = (0, 0, 20); sc.collection.objects.link(co); sc.camera = co
     w = bpy.data.worlds.new("w"); w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (1, .985, .96, 1); w.node_tree.nodes["Background"].inputs[1].default_value = .62; sc.world = w
     s = bpy.data.lights.new("s", "SUN"); s.energy = 1.9; s.angle = .5; so = bpy.data.objects.new("s", s); so.rotation_euler = (math.radians(-28), math.radians(-24), 0); sc.collection.objects.link(so)
     # Un suelo que tapa la luz de abajo y no sale en la imagen
     if name not in ("pit", "stairsDown", "spiralStairs"):
-        bpy.ops.mesh.primitive_plane_add(size=6, location=(0, 0, -.002)); g = bpy.context.object; g.visible_camera = False; g.data.materials.append(mat(None, tint=(.12, .11, .1)))
+        bpy.ops.mesh.primitive_plane_add(size=max(6, spec.get("cells", 1) * 3), location=(0, 0, -.002)); g = bpy.context.object; g.visible_camera = False; g.data.materials.append(mat(None, tint=(.12, .11, .1)))
     sc.render.filepath = out; bpy.ops.render.render(write_still=True)
 
 if __name__ == "__main__":
+    sys.modules["objetos"] = sys.modules[__name__]; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     CACHE, OUT = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]); os.makedirs(CACHE, exist_ok=True); os.makedirs(OUT, exist_ok=True)
+    import bpy
+    from mathutils import Matrix, Vector
+    from PIL import Image
+    import decorados; P.update(decorados.D)
     if sys.argv[3:4] == ["--uno"]:
-        import bpy
-        from mathutils import Matrix, Vector
-        from PIL import Image
         for job in sys.argv[4:]:
-            name, i = job.split(":"); png = os.path.join(CACHE, f"{name}-{i}.png"); render(name, int(i), png)
+            name, i = job.split(":"); png = os.path.join(CACHE, f"{name}-{i}.png")
+            try: render(name, int(i), png)
+            except Exception as e: print("FALLO", job, repr(e), flush=True); continue
             im = Image.open(png); dest = os.path.join(OUT, f"{name}{'' if P[name]['n'] == 1 else '-' + i}.webp"); im.save(dest, quality=84, method=6, alpha_quality=90); print("ok", os.path.basename(dest), os.path.getsize(dest) // 1024, "KB", flush=True)
     else:
         jobs = [f"{n}:{i}" for n in (sys.argv[3:] or P) for i in range(P[n]["n"])]

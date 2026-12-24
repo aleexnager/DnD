@@ -171,15 +171,18 @@ export function depthsShade(ctx, design, ppc, loops) {
   lay(ctx, toMask(field(design, ppc, 0.85, x => { trace(x, loops); x.fill("evenodd"); x.lineWidth = 1.1; x.stroke(); }), (v, n) => 0.97 * (1 - step(0.1, 0.98, v + n * 0.08))), design.cols * ppc, design.rows * ppc);
 }
 export function propShadows(ctx, design, ppc, items, indoors) {
-  const list = items.filter(it => SPRITES[it.kind] && SPRITES[it.kind][1] > 0);
+  const tall = it => (it.kind === "img" ? 0.12 : SPRITES[it.kind] ? SPRITES[it.kind][1] : 0);
+  /* Sobre una foto, las sombras caen como en ella */
+  const [dx, dy, stretch] = (design.base && design.base.sun) || [...SUN, 0.62];
+  const list = items.filter(it => tall(it) > 0);
   if (!list.length) return;
   const W = design.cols * ppc, H = design.rows * ppc;
   const put = (x, it, dx, dy, k = 1) => { x.save(); x.translate(it.x + dx, it.y + dy); x.rotate((it.rot || 0) * Math.PI / 180); x.scale((it.flip ? -1 : 1) * it.scale * k, it.scale * k); drawSprite(x, it); x.restore(); };
   lay(ctx, toMask(field(design, ppc, 0.05, x => {
     for (const it of list) {
       /* Bajo techo no hay sol: la sombra es corta, de lámpara */
-      const len = SPRITES[it.kind][1] * it.scale * (indoors(it) ? 0.28 : 0.62), n = Math.max(1, Math.ceil(len * 8));
-      for (let i = 1; i <= n; i++) put(x, it, SUN[0] * len * i / n, SUN[1] * len * i / n);
+      const len = Math.min(3, tall(it) * it.scale * (indoors(it) ? 0.28 : stretch)), n = Math.max(1, Math.ceil(len * 8));
+      for (let i = 1; i <= n; i++) put(x, it, dx * len * i / n, dy * len * i / n);
     }
   }), v => v), W, H, 0.52);
   /* El roce con el suelo */

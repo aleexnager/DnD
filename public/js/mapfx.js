@@ -12,6 +12,7 @@
      fire   { k, x, y, r, color, s }    luz que titila; s > 0 dibuja la llama
      pulse  { k, x, y, r, color }       brillo que late (magia)
      lamp   { k, x, y, r, color }       luz fija
+                                        (b: 1, ya alumbra en la foto: solo titila)
                                         las tres llevan p, el polígono hasta
                                         donde llega la luz (la paran los muros)
      fog | mist | smoke
@@ -21,17 +22,22 @@
      cover  { k, loops }                lo que tapa el agua (un puente, un
                                         embarcadero): ahí el agua no se mueve
      lava   { k, loops }                lava al rojo (zonas y ríos de lava)
+     motion { k, m }                    qué parte de la foto se mueve: una
+                                        imagen pequeña con el agua en rojo, el
+                                        follaje en verde y la lava en azul
+                                        (la mueve mapmotion.js)
 
    Los saca la forja del plano (fxOf en forja-core.js) y se guardan en el
    mapa (map.fx). Lo dibuja MapView entre el plano y la niebla de guerra, así
    lo que la party no ha visto no se mueve. Nada de esto se calcula en el
    servidor: aquí solo se deja en forma (normalizeFx) y se pinta. */
 
-export const FX_KINDS = ["water", "tide", "river", "fire", "pulse", "lamp", "fog", "mist", "smoke", "mask", "cover", "lava"];
+export const FX_KINDS = ["water", "tide", "river", "fire", "pulse", "lamp", "fog", "mist", "smoke", "mask", "cover", "lava", "motion"];
 /* Lo que no se mueve: con solo esto no hace falta repintar sin parar */
 export const STILL_FX = new Set(["lamp", "mask", "cover"]);
 const CLOUDS = ["fog", "mist", "smoke"];
 const MAX_LIGHT_POLY = 96;
+const MAX_MASK = 90000;                 // letras de la máscara de movimiento
 const MAX_FX = 300, MAX_POINTS = 30000, MAX_LOOP = 4000;
 
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -65,6 +71,8 @@ export function normalizeFx(list) {
       out.push(k === "water" ? { k, loops, mode: ["still", "sea", "swamp"].includes(raw.mode) ? raw.mode : "still", color: color(raw.color, "#4a7f95") }
         : k === "tide" ? { k, loops, color: color(raw.color, "#ffffff"), a: clampN(num(raw.a, 1), 0.1, 1) }
         : { k, loops });
+    } else if (k === "motion") {
+      if (typeof raw.m === "string" && raw.m.length <= MAX_MASK && /^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(raw.m)) out.push({ k, m: raw.m });
     } else if (k === "river") {
       const p = pts(raw.points, Math.min(600, Math.max(2, budget)));
       if (p.length < 2) continue;
@@ -74,7 +82,7 @@ export function normalizeFx(list) {
       const p = budget >= 3 ? pts(raw.p, Math.min(MAX_LIGHT_POLY, budget)) : [];
       if (p.length > 2) budget -= p.length;
       out.push({ k, x: r2(num(raw.x)), y: r2(num(raw.y)), r: clampN(num(raw.r, 3), 0.3, 30), color: color(raw.color, k === "pulse" ? "#8fb8ff" : "#ffb057"),
-        ...(k === "fire" ? { s: clampN(num(raw.s, 0), 0, 3) } : {}), ...(raw.m ? { m: 1 } : {}), ...(p.length > 2 ? { p } : {}) });
+        ...(k === "fire" ? { s: clampN(num(raw.s, 0), 0, 3) } : {}), ...(raw.m ? { m: 1 } : {}), ...(raw.b ? { b: 1 } : {}), ...(p.length > 2 ? { p } : {}) });
     } else {
       out.push({ k, shape: raw.shape === "ellipse" ? "ellipse" : "rect",
         x: r2(num(raw.x)), y: r2(num(raw.y)), w: clampN(num(raw.w, 4), 0.5, 150), h: clampN(num(raw.h, 4), 0.5, 150),
@@ -85,6 +93,16 @@ export function normalizeFx(list) {
        y las zonas de niebla no pesan y siguen entrando */
   }
   return out;
+}
+
+/* La foto que se mueve la pinta otro (mapmotion.js): se separa del resto. La
+   misma lista da siempre el mismo resultado, para que el ambiente no rehaga
+   sus máscaras a cada fotograma. */
+const NO_FX = { fx: [], motion: null }, splits = new WeakMap();
+export function splitFx(list) {
+  if (!list || !list.length) return NO_FX;
+  if (!splits.has(list)) splits.set(list, { fx: list.filter(f => f.k !== "motion"), motion: list.find(f => f.k === "motion") || null });
+  return splits.get(list);
 }
 
 /* ---------- Dibujo (solo en el navegador) ---------- */

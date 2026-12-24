@@ -74,7 +74,7 @@ test("un archivo raro se deja en forma", () => {
   const d = F.normalizeDesign({ cols: 9999, layers: [{ items: [{ type: "nada" }, { type: "prop", kind: "barrel", x: "3", y: 2, scale: 99 }] }] });
   assert.equal(d.cols, 150);
   assert.equal(d.layers[0].items.length, 1);
-  assert.equal(d.layers[0].items[0].scale, 8);
+  assert.equal(d.layers[0].items[0].scale, 40);
 });
 
 test("las luces solo dan casillas de luz si se pide", () => {

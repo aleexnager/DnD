@@ -96,11 +96,3 @@ export function lerpParams(a, b, t) {
   }
   return out;
 }
-
-/* El ambiente de partida de cada escenario de la forja */
-export const SCENE_ATMOS = {
-  casa: { time: "day" }, taberna: { time: "dusk" }, mazmorra: { time: "underground" }, cueva: { time: "underground", weather: "fog", intensity: 0.3 },
-  castillo: { time: "day", weather: "cloudy" }, barco: { time: "day", weather: "clear", sea: "choppy" }, mar: { time: "day" },
-  costa: { time: "dusk" }, pradera: { time: "day" }, bosque: { time: "day", weather: "fog", intensity: 0.25 }, pantano: { time: "dusk", weather: "fog", intensity: 0.6 },
-  volcan: { time: "dusk", weather: "volcano", intensity: 0.7 }
-};

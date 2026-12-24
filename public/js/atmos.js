@@ -462,6 +462,7 @@ export function sceneLists(fx, extra = []) {
     if (f.k === "fire") lights.push({ x: f.x, y: f.y, r: Math.max(1, f.r * 1.15), kind: 1, m: !!f.m, c: hex3(f.color), s: f.s || 0 });
     if (f.k === "pulse") lights.push({ x: f.x, y: f.y, r: f.r, kind: 2, m: !!f.m, c: hex3(f.color), s: 0 });
     if (f.k === "lamp") lights.push({ x: f.x, y: f.y, r: f.r, kind: 3, m: !!f.m, c: hex3(f.color), s: 0 });
+    if (f.b) { const l = lights[lights.length - 1]; l.c = l.c.map(v => v * 0.45); }
     if (f.p) lights[lights.length - 1].p = f.p;
   }
   for (const l of extra) lights.push(l);
