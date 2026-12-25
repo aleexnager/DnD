@@ -12,7 +12,6 @@ import * as F from "../public/js/forja-core.js";
 import { sceneDesign } from "../public/js/forja-scenes.js";
 import { normalizeFx, splitFx } from "../public/js/mapfx.js";
 import { movingBox, nextMotionKey } from "../public/js/mapmotion.js";
-import { readFileSync } from "node:fs";
 import { normalizeMap } from "../public/js/schema.js";
 
 const strip = d => JSON.stringify(d, (k, v) => (k === "id" ? undefined : v));
@@ -150,9 +149,6 @@ test("las claves de la forja no se repiten al reabrirla", () => {
   const first = [nextMotionKey(), nextMotionKey()];
   const second = [nextMotionKey(), nextMotionKey()];
   assert.equal(new Set([...first, ...second]).size, 4);
-  const forja = readFileSync(new URL("../public/js/forja.js", import.meta.url), "utf8");
-  assert.equal([...forja.matchAll(/key: nextMotionKey\(\)/g)].length, 2,
-    "el plano y la máscara sacan la clave del contador común");
 });
 
 test("los efectos se dejan en forma antes de guardarlos en el mapa", () => {

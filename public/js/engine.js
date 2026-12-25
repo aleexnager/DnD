@@ -357,7 +357,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
      se va destapando: las casillas vistas se apuntan en «explorado», y una nota
      o una criatura solo pasan a existir para la party cuando alguien las ha
      tenido delante. Después no se les olvida que estaban ahí. */
-  let seenCache = { mapId: null, seen: null, key: "", parts: null, remember: false, rev: -1 };
+  let seenCache = { mapId: null, seen: null, key: "", parts: null, remember: false };
   let fringeCache = { mapId: null, seen: null, key: "", parts: null, fringe: null };
 
   function sightInputs(map) {
@@ -1264,6 +1264,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         if ("animate" in fields) fields.animate = fields.animate !== false;
         if ("atmos" in fields) fields.atmos = normalizeAtmos(fields.atmos);
         Object.assign(m, fields);
+        if ("explored" in fields) seenCache = { mapId: null, seen: null, key: "", parts: null, remember: false };
         break;
       }
       case "map.add": {
@@ -1689,6 +1690,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         doc = JSON.parse(prev);
         doc.library = library;
         doc.session.artSet = artSet;   // se elige en los ajustes de la campaña, no se deshace
+        seenCache = { mapId: null, seen: null, key: "", parts: null, remember: false };
         logEpoch++;
         return "SKIP_HISTORY";
       }
@@ -1729,6 +1731,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         const artSet = doc.session.artSet;   // es de la campaña, no de la copia que se carga
         doc = await absorbImages(migrate(op.doc));
         doc.session.artSet = artSet;
+        seenCache = { mapId: null, seen: null, key: "", parts: null, remember: false };
         logEpoch++;
         break;
       }

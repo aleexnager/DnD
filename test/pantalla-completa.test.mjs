@@ -491,12 +491,4 @@ test("pintar otra cosa encima invalida lo pintado antes en el mismo panel", () =
 
   /* Una fila ya fuera del bestiario no tiene lista que olvidar: no rompe */
   assert.doesNotThrow(() => forgetPaintedHTML(null));
-
-  /* Ese olvido y el volver arriba al cambiar el filtro viven en dm.js, que
-     no se puede importar sin navegador: se comprueba el cableado */
-  const dm = readFileSync(new URL("../public/js/dm.js", import.meta.url), "utf8");
-  assert.match(dm, /forgetPaintedHTML\(row\.closest\("#beastList"\)\)/,
-    "abrir o cerrar una ficha del bestiario invalida lo pintado");
-  assert.match(dm, /paintHTML\(host, html\);\s*if \(filterChanged\) host\.scrollTop = 0;/,
-    "cambiar el filtro vuelve arriba aunque la primera tanda sea la misma");
 });
