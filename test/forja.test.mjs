@@ -132,3 +132,19 @@ test("el brillo y la opacidad de un objeto se quedan en su rango", () => {
   const of = extra => { const { tone, alpha } = F.normalizeItem({ type: "prop", kind: "barrel", x: 1, y: 1, ...extra }); return [tone, alpha]; };
   assert.deepEqual([of({}), of({ tone: 9, alpha: -3 }), of({ tone: "x", alpha: "x" })], [[0, 1], [1, 0.1], [0, 1]]);
 });
+
+test("polígonos y cuevas con rugosidad se rasterizan igual recortados que enteros", () => {
+  const d = plan(
+    { type: "floor", shape: "poly", points: [[2, 2], [20, 3], [18, 13], [5, 16]], rough: 0.8, seed: 3, smooth: true },
+    { type: "water", shape: "cave", points: [[2, 16], [14, 12], [25, 16]], radius: 2, rough: 0.7, seed: 4 }
+  );
+  const s = F.solve(d);
+  assert.ok(s.floorLoops.length >= 1 && s.waterLoops.length >= 1);
+  for (const it of d.layers[0].items) {
+    const r = F.rasterize({ cols: d.cols, rows: d.rows, layers: [{ visible: true, items: [{ ...it, type: "floor", op: "add" }] }] });
+    const esperado = F.contours(r.floor, r.W, r.H).map(l => (it.rough || it.shape === "ellipse" || it.shape === "cave" ? F.softLoop(l, 0.14) : F.simplifyLoop(l, 0.03))).filter(l => l.length > 2);
+    assert.deepEqual(F.itemLoops(it, d.cols, d.rows), esperado);
+  }
+  assert.equal(F.floorAt(d, 10, 8), true);
+  assert.equal(F.floorAt(d, 26, 2), false);
+});
