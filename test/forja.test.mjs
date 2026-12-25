@@ -140,7 +140,11 @@ test("polígonos y cuevas con rugosidad se rasterizan igual recortados que enter
   );
   const s = F.solve(d);
   assert.ok(s.floorLoops.length >= 1 && s.waterLoops.length >= 1);
-  for (const it of d.layers[0].items) assert.ok(F.itemLoops(it, d.cols, d.rows).length >= 1);
+  for (const it of d.layers[0].items) {
+    const r = F.rasterize({ cols: d.cols, rows: d.rows, layers: [{ visible: true, items: [{ ...it, type: "floor", op: "add" }] }] });
+    const esperado = F.contours(r.floor, r.W, r.H).map(l => (it.rough || it.shape === "ellipse" || it.shape === "cave" ? F.softLoop(l, 0.14) : F.simplifyLoop(l, 0.03))).filter(l => l.length > 2);
+    assert.deepEqual(F.itemLoops(it, d.cols, d.rows), esperado);
+  }
   assert.equal(F.floorAt(d, 10, 8), true);
   assert.equal(F.floorAt(d, 26, 2), false);
 });
