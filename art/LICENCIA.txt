@@ -1,0 +1,18 @@
+Paisajes al óleo del launcher
+=============================
+
+Los de escenas/ y escenas/mini/ llamados desierto, paso, robledal, capital,
+pantano, llanura, fiordo, costa, ruinas y minas los generó C10N67
+(https://github.com/C10N67) con ChatGPT, a partir de descripciones de texto y
+de «puerto» como referencia de estilo. «puerto» lo generó C10N67 con Stable
+Diffusion XL 1.0.
+
+Fondo de la entrada de Mesa
+===========================
+
+entrada.svg es una escena dibujada para Mesa (la genera tools/fondo-entrada.mjs).
+
+El dragón que cruza la luna es el icono «wyvern» de Lorc, de game-icons.net
+(https://game-icons.net), publicado bajo licencia Creative Commons Attribution
+3.0 (https://creativecommons.org/licenses/by/3.0/). Mesa lo usa como silueta,
+girado y animado.
