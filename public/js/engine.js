@@ -1092,7 +1092,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         if (!dm) {
           // cada jugador puede hacerse su propia ficha, una y de tipo personaje
           if (list.length !== 1 || !list[0] || list[0].kind === "monster") return "Solo el DM";
-          const own = normalizeChar({ ...list[0], kind: "pc", claimedBy: client.name });
+          const own = normalizeChar({ ...list[0], kind: "pc", claimedBy: client.name, hidden: false, mapId: "", mx: null, my: null });
           if (client.role !== "player") return "Solo los jugadores se hacen su ficha";
           claimId(own, new Set(doc.chars.map(c => String(c.id))));
           client.charId = own.id;
@@ -1502,7 +1502,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
       case "drawing.add": {
         if (client.role === "screen") return "La pantalla no dibuja";
         if (!dm && doc.session.allowPlayerDraw === false) return "El DM ha desactivado el dibujo";
-        const mp = doc.maps.find(x => x.id === (op.mapId || doc.session.activeMapId));
+        const mp = doc.maps.find(x => x.id === (dm ? (op.mapId || doc.session.activeMapId) : doc.session.activeMapId));
         if (!mp) return "No existe ese mapa";
         const d = normalizeDrawing({ ...op.drawing, party: dm ? op.drawing && op.drawing.party !== false : true, by: client.name, byId: client.id });
         if (d.points.length < 2) return null;
@@ -1510,7 +1510,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         break;
       }
       case "drawing.remove": {
-        const mp = doc.maps.find(x => x.id === (op.mapId || doc.session.activeMapId));
+        const mp = doc.maps.find(x => x.id === (dm ? (op.mapId || doc.session.activeMapId) : doc.session.activeMapId));
         if (!mp) return "No existe ese mapa";
         const d = (mp.drawings || []).find(x => x.id === op.id);
         if (!d) return null;
@@ -1519,7 +1519,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         break;
       }
       case "drawing.clear": {
-        const mp = doc.maps.find(x => x.id === (op.mapId || doc.session.activeMapId));
+        const mp = doc.maps.find(x => x.id === (dm ? (op.mapId || doc.session.activeMapId) : doc.session.activeMapId));
         if (!mp) return "No existe ese mapa";
         mp.drawings = (mp.drawings || []).filter(x => dm ? (op.mine ? x.byId !== client.id : false) : x.byId !== client.id);
         break;
@@ -1574,9 +1574,14 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         doc.session.aims = [...rest, ...to.map(id => ({ from, to: id, src, secret: dm && !!op.secret }))].slice(-24);
         return "SKIP_HISTORY";
       }
-      case "ping":
-        doc.session.ping = { x: op.x, y: op.y, mapId: op.mapId || doc.session.activeMapId, ts: Date.now(), by: client.name, color: op.color || "#ffd27f" };
+      case "ping": {
+        const numCoord = v => (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) ? Number(v) : NaN;
+        const px = numCoord(op.x), py = numCoord(op.y);
+        if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
+        const color = /^#[0-9a-f]{3,8}$/i.test(String(op.color || "")) ? String(op.color) : "#ffd27f";
+        doc.session.ping = { x: px, y: py, mapId: dm ? (op.mapId || doc.session.activeMapId) : doc.session.activeMapId, ts: Date.now(), by: client.name, color };
         break;
+      }
 
       case "chat": {
         const text = String(op.text || "").slice(0, 500).trim();

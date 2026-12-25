@@ -379,3 +379,37 @@ test("un registro antiguo mal formado se sanea al migrar y se puede pintar y rep
   store.doc = null;
   store.session = null;
 });
+
+test("un jugador no crea fichas ocultas ni colocadas, ni dibuja o señala en otro mapa", async () => {
+  const eng = createEngine({ rid });
+  const dm = { id: "dm", name: "DM", role: "dm", charId: null };
+  const player = { id: "p1", name: "Ana", role: "player", charId: null };
+  const m1 = eng.doc.maps[0].id;
+  await eng.run(dm, [{ type: "map.add", map: { id: "secreto", name: "Secreto", cols: 12, rows: 12 } }]);
+  await eng.run(dm, [{ type: "session.patch", fields: { activeMapId: m1, allowPlayerDraw: true } }]);
+
+  await eng.run(player, [{
+    type: "char.add",
+    char: { id: "pc-ana", kind: "pc", name: "Ana", hidden: true, mapId: "secreto", mx: 4, my: 5 }
+  }]);
+  const pc = eng.doc.chars.find(c => c.id === "pc-ana");
+  assert.equal(pc.hidden, false);
+  assert.equal(pc.mapId, "");
+  assert.equal(pc.mx, null);
+  assert.equal(pc.my, null);
+
+  await eng.run(player, [{
+    type: "drawing.add",
+    mapId: "secreto",
+    drawing: { id: "d-ana", points: [[1, 1], [3, 3]], color: "#ff0000" }
+  }]);
+  assert.equal((eng.doc.maps.find(m => m.id === "secreto").drawings || []).length, 0);
+  assert.equal((eng.doc.maps.find(m => m.id === m1).drawings || []).length, 1);
+
+  await eng.run(player, [{ type: "ping", x: 2.5, y: 3.5, mapId: "secreto", color: "url(javascript:alert(1))" }]);
+  assert.equal(eng.doc.session.ping.mapId, m1);
+  assert.equal(eng.doc.session.ping.color, "#ffd27f");
+  const prevPing = eng.doc.session.ping;
+  await eng.run(player, [{ type: "ping", x: "nada", y: 2 }]);
+  assert.equal(eng.doc.session.ping, prevPing);
+});
