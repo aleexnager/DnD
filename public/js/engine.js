@@ -454,7 +454,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
     let res;
     try { res = fn(); } finally {
       const fresh = doc.log.slice(before);
-      fresh.forEach(e => { e.by = client.role; });
+      fresh.forEach(e => { e.by = client.role; e.byClient = client.id; });
       const head = fresh.find(e => e.kind === "attack") || fresh[0];
       if (!res && head && rollBag.length) head.dice = rollBag.slice(0, 30);
       rollBag = null;
@@ -1294,7 +1294,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         break;
       }
       case "log.add": {
-        const entry = { ...op.entry, id: rid(6), ts: Date.now(), actor: client.name, by: client.role };
+        const entry = { ...op.entry, id: rid(6), ts: Date.now(), actor: client.name, by: client.role, byClient: client.id };
         if ("dice" in entry) entry.dice = cleanDice(entry.dice);
         /* Un jugador no tira en secreto para nadie: lo que tira «al DM» lo
            ven el DM y él, como un susurro */

@@ -15,6 +15,10 @@ let secret = false;
 let quiet = false;
 try { quiet = localStorage.getItem("mesa.dice3d.quiet") === "1"; } catch {}
 export const isQuiet = () => quiet;
+/* Un jugador puede encender o apagar los dados en 3D en su propio móvil */
+let myDice3D = true;
+try { myDice3D = localStorage.getItem("mesa.dice3d.player") !== "0"; } catch {}
+export const wantsPlayerDice3D = () => myDice3D;
 let filter = "todo";
 let whisperTo = [];      // identificadores de ficha, y "dm" para el máster
 
@@ -115,7 +119,9 @@ export function dicePanel({ isDM = false } = {}) {
           <span class="switch"><i></i></span></button>
         <button class="secret-toggle" data-quiet aria-pressed="${quiet}" title="Los dados 3D de los jugadores solo salen en la pantalla de la mesa">
           ${icon("tv", 16)}<span class="secret-text"><b>Dados de los jugadores solo en la tele</b><small>No te saltan en tu pantalla</small></span>
-          <span class="switch"><i></i></span></button>` : ""}
+          <span class="switch"><i></i></span></button>` : `<button class="secret-toggle" data-my-dice3d aria-pressed="${myDice3D}" title="Ver rodar tus tiradas en 3D en esta pantalla">
+          ${icon("dice", 16)}<span class="secret-text"><b>Dados en 3D en tu pantalla</b><small>Solo tus tiradas, en un rincón</small></span>
+          <span class="switch"><i></i></span></button>`}
       </div>
       <form class="dice-form">
         <input name="f" placeholder="1d20+5, 2d6, 8d6…" aria-label="Fórmula de dados" autocomplete="off">
@@ -188,6 +194,12 @@ export function dicePanel({ isDM = false } = {}) {
     quiet = !quiet;
     quietBtn.setAttribute("aria-pressed", String(quiet));
     try { localStorage.setItem("mesa.dice3d.quiet", quiet ? "1" : "0"); } catch {}
+  });
+  const myDiceBtn = node.querySelector("[data-my-dice3d]");
+  if (myDiceBtn) myDiceBtn.addEventListener("click", () => {
+    myDice3D = !myDice3D;
+    myDiceBtn.setAttribute("aria-pressed", String(myDice3D));
+    try { localStorage.setItem("mesa.dice3d.player", myDice3D ? "1" : "0"); } catch {}
   });
   const secretBtn = node.querySelector("[data-secret]");
   if (secretBtn) secretBtn.addEventListener("click", () => {

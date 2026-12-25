@@ -236,3 +236,14 @@ export function expand(list) {
   return out.slice(0, 24);
 }
 
+/* Qué aparato anima cada tirada: la tele todas las que recibe, el DM las suyas
+   y las de los jugadores salvo que las silencie, y cada jugador solo las suyas
+   si tiene los dados 3D encendidos en su pantalla. */
+export function shouldShowRoll(entry, { role, sessionId = "", quiet = false, enabled = true } = {}) {
+  if (!entry || !Array.isArray(entry.dice) || !entry.dice.length) return false;
+  if (role === "screen") return true;
+  if (role === "dm") return !(entry.by !== "dm" && quiet);
+  if (role === "player") return !!enabled && !!sessionId && entry.byClient === sessionId;
+  return false;
+}
+

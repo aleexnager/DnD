@@ -547,6 +547,9 @@ const EN = {
   "¡Crítico!": "Critical!", "Pifia": "Fumble", "Dados de los jugadores solo en la tele": "Players' dice only on the TV",
   "No te saltan en tu pantalla": "They don't pop up on your screen",
   "Los dados 3D de los jugadores solo salen en la pantalla de la mesa": "Players' 3D dice only show on the table screen",
+  "Dados en 3D en tu pantalla": "3D dice on your screen",
+  "Solo tus tiradas, en un rincón": "Only your rolls, in a corner",
+  "Ver rodar tus tiradas en 3D en esta pantalla": "Watch your rolls tumble in 3D on this screen",
   /* Indicadores de ataques y conjuros */
   "Cuerpo a cuerpo": "Melee", "Personal": "Self", "Hay que tocar al objetivo": "You must touch the target",
   "Sale de quien lo lanza": "Originates from the caster", "Impacta": "Hits", "Cura": "Heals", "Sueño": "Sleep",
