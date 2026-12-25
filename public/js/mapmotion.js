@@ -60,7 +60,7 @@ export function movingBox(px, w, h) {
 class Motion {
   constructor() {
     this.canvas = document.createElement("canvas");
-    const gl = this.gl = this.canvas.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false, depth: false });
+    const gl = this.gl = this.canvas.getContext("webgl", { premultipliedAlpha: true, preserveDrawingBuffer: true, alpha: true, antialias: false, depth: false });
     this.ok = !!gl && this.init();
   }
   init() {
@@ -142,16 +142,25 @@ class Motion {
     const W = cols * cell, H = rows * cell, x0 = Math.max(0, Math.floor(x + b[0] * W)), y0 = Math.max(0, Math.floor(y + b[1] * H));
     const w = Math.min(vw, Math.ceil(x + b[2] * W)) - x0, h = Math.min(vh, Math.ceil(y + b[3] * H)) - y0;
     if (w < 2 || h < 2) return;
-    const s = Math.min(dpr, Math.sqrt(Math.min(maxPixels, this.maxPixels) / (w * h))), rw = Math.round(w * s), rh = Math.round(h * s), gl = this.gl, u = this.u, cv = this.canvas;
-    if (cv.width !== rw || cv.height !== rh) { cv.width = rw; cv.height = rh; }
+    const s = Math.min(dpr, Math.sqrt(Math.min(maxPixels, this.maxPixels) / (w * h))), rw = Math.max(2, Math.round(w * s)), rh = Math.max(2, Math.round(h * s)), gl = this.gl, u = this.u, cv = this.canvas;
+    const now = performance.now();
+    const view = `${rw}|${rh}|${x0 - x}|${y0 - y}|${cell}|${this._img}|${this._mask}|${wind}`;
+    const blit = () => {
+      ctx.save(); ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(cv, 0, cv.height - rh, rw, rh, x0, y0, w, h);
+      ctx.restore();
+    };
+    if (this._view === view && now - (this._at || 0) < 32) { blit(); return; }
+    this._view = view; this._at = now;
+    if (cv.width < rw || cv.height < rh || cv.width * cv.height > rw * rh * 4) {
+      cv.width = Math.ceil(rw / 64) * 64; cv.height = Math.ceil(rh / 64) * 64;
+    }
     gl.viewport(0, 0, rw, rh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform2f(u.uView, (x0 - x) / cell, (y0 - y) / cell); gl.uniform2f(u.uSpan, w / cell, h / cell); gl.uniform2f(u.uGrid, cols, rows);
     gl.uniform2f(u.uOff, ...off); gl.uniform2f(u.uScale, ...scale);
     gl.uniform1f(u.uT, t % 3600); gl.uniform1f(u.uWind, wind * Math.PI / 180);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    ctx.save(); ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(cv, x0, y0, w, h);
-    ctx.restore();
+    blit();
   }
 }
 

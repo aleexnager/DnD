@@ -23,7 +23,16 @@ const loadThree = async () => THREE || (THREE = await import("../vendor/three/th
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* ---------- Caras con número ---------- */
+/* Se guardan las texturas y las geometrías: tirar 8d6 otra vez no vuelve a
+   pintar ni a subir 48 lienzos a la tarjeta gráfica. */
+const texCache = new Map(), geoCache = new Map();
+const MAX_TEX = 256;
 function faceTexture(label, color, ink, opt = {}) {
+  const key = opt.corners
+    ? `4|${color}|${ink}|${opt.corners.map(c => c[0]).join(",")}`
+    : `${label}|${color}|${ink}|${opt.room || 1}|${opt.cy || 64}`;
+  const hit = texCache.get(key);
+  if (hit) { texCache.delete(key); texCache.set(key, hit); return hit; }
   const c = document.createElement("canvas");
   c.width = c.height = 128;
   const g = c.getContext("2d");
@@ -59,11 +68,17 @@ function faceTexture(label, color, ink, opt = {}) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
+  if (texCache.size >= MAX_TEX) {
+    const oldest = texCache.keys().next().value;
+    texCache.get(oldest).dispose();
+    texCache.delete(oldest);
+  }
+  texCache.set(key, t);
   return t;
 }
-/* Geometría con un grupo (y una textura) por cara, y la cara proyectada en
-   su cuadrado de textura */
-function buildMesh(f, labels, color, ink) {
+function dieGeometry(f) {
+  let hit = geoCache.get(f);
+  if (hit) return hit;
   const { V, F } = shapeOf(f);
   const pos = [], uv = [], groups = [];
   const faceUV = [];
@@ -88,6 +103,14 @@ function buildMesh(f, labels, color, ink) {
   geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   groups.forEach(([s, cnt, mi]) => geo.addGroup(s, cnt, mi));
   geo.computeVertexNormals();
+  hit = { geo, F, faceUV };
+  geoCache.set(f, hit);
+  return hit;
+}
+/* Geometría con un grupo (y una textura) por cara, y la cara proyectada en
+   su cuadrado de textura */
+function buildMesh(f, labels, color, ink) {
+  const { geo, F, faceUV } = dieGeometry(f);
   const mats = F.map((face, fi) => {
     let map;
     if (f === 4) {
@@ -117,8 +140,9 @@ async function stage() {
   label.className = "dice3d-result";
   label.setAttribute("role", "status");
   overlayHost().append(canvas, label);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touch ? 1.5 : 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -130,7 +154,7 @@ async function stage() {
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.position.set(-8, 30, 12);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(touch ? 512 : 1024, touch ? 512 : 1024);
   Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 80 });
   sc.add(sun);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.38 }));
@@ -231,8 +255,8 @@ async function play(entry) {
   await wait(quick ? 150 : 420);
   for (const m of meshes) {
     sc.remove(m);
-    m.geometry.dispose();
-    m.material.forEach(x => { if (x.map) x.map.dispose(); x.dispose(); });
+    /* La geometría y las texturas se reutilizan entre tiradas */
+    m.material.forEach(x => x.dispose());
   }
   renderer.render(sc, camera);
 }

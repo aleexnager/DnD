@@ -675,3 +675,15 @@ test("reconectar sin anunciar versiones suelta lo explorado que ya no existe", a
   assert.deepEqual([...mergeSync(merged.cache, back).doc.maps[0].explored].sort(),
     [...merged.doc.maps[0].explored].sort());
 });
+
+test("mergeSync conserva la misma lista de explorado cuando no cambia ningun bloque", async () => {
+  const eng = engineWith(campaign());
+  eng.advance();
+  const first = eng.syncFor(player, {});
+  const m1 = mergeSync(null, first);
+  await eng.run(player, [{ type: "chat", text: "Hola" }]);
+  eng.advance();
+  const next = eng.syncFor(player, first.allSlowVersions);
+  const m2 = mergeSync(m1.cache, next);
+  assert.equal(m2.doc.maps[0].explored, m1.doc.maps[0].explored, "sin cambios en explorado se conserva la referencia para las caches del mapa");
+});

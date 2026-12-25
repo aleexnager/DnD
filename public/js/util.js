@@ -48,6 +48,7 @@ const lastBars = new Map();
 export function tweenBars(root, scope = "", silent = false) {
   if (!root) return;
   const still = silent || reducedMotion();
+  const moved = [];
   root.querySelectorAll("[data-bar]").forEach(bar => {
     const key = scope + bar.dataset.bar;
     const to = Number(bar.dataset.p);
@@ -56,12 +57,18 @@ export function tweenBars(root, scope = "", silent = false) {
     if (still || from === undefined || from === to) return;
     bar.style.transition = "none";
     bar.style.width = from + "%";
-    void bar.offsetWidth;
-    bar.style.transition = "";
-    bar.style.width = to + "%";
-    const card = bar.closest("[data-flash]");
-    if (card) card.classList.add(to < from ? "hurt" : "healed");
+    moved.push([bar, from, to]);
   });
+  if (moved.length) {
+    /* Un solo reflujo para todas las barras en vez de uno por ficha */
+    void root.offsetWidth;
+    for (const [bar, from, to] of moved) {
+      bar.style.transition = "";
+      bar.style.width = to + "%";
+      const card = bar.closest("[data-flash]");
+      if (card) card.classList.add(to < from ? "hurt" : "healed");
+    }
+  }
   /* Los números de vida cuentan hasta el nuevo valor, y la diferencia salta
      por encima: «−7» en rojo, «+5» en verde. */
   root.querySelectorAll("[data-num]").forEach(node => {
