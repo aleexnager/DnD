@@ -168,14 +168,14 @@ function render() {
   lastRound = combat.on ? combat.round : null;
 
   /* Última tirada, para que se vea desde lejos. Salta solo cuando es nueva. */
-  const rolls = doc().log.filter(e => e.kind === "roll");
+  const rolls = (doc().log || []).filter(e => e && e.kind === "roll");
   const last = rolls[rolls.length - 1];
   const rollBox = $("#roll");
   rollBox.classList.toggle("hidden", !last);
   /* Solo se reescribe si cambia: si no, cada repintado repetiría el salto */
   const html = last
     ? `<small>${esc(last.actor)} · ${esc(last.label || last.formula)}</small>
-       <b class="${last.crit ? "crit" : last.fumble ? "fumble" : ""}">${last.total}</b>`
+       <b class="${last.crit ? "crit" : last.fumble ? "fumble" : ""}">${esc(last.total)}</b>`
     : "";
   if (rollBox.dataset.html !== html) { rollBox.innerHTML = html; rollBox.dataset.html = html; }
   if (last && last.id !== lastRollId) {

@@ -290,13 +290,13 @@ export function startDice3D({ role, quiet = () => false, enabled = () => true } 
   const seen = new Set();
   let ready = false;
   /* Lo que ya estaba en el registro al entrar no se tira otra vez */
-  if (store.doc) { (store.doc.log || []).forEach(e => seen.add(e.id)); ready = true; }
+  if (store.doc) { (store.doc.log || []).forEach(e => { if (e) seen.add(e.id); }); ready = true; }
   onState(() => {
     if (!store.doc) return;
     const log = store.doc.log || [];
-    if (!ready) { log.forEach(e => seen.add(e.id)); ready = true; return; }
+    if (!ready) { log.forEach(e => { if (e) seen.add(e.id); }); ready = true; return; }
     for (const e of log) {
-      if (seen.has(e.id)) continue;
+      if (!e || seen.has(e.id)) continue;
       seen.add(e.id);
       const ok = shouldShowRoll(e, { role, sessionId: store.session && store.session.id, quiet: quiet(), enabled: enabled() });
       if (ok) showRoll(e, role === "player");
