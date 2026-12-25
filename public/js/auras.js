@@ -213,13 +213,16 @@ const AURAS = {
           const d = r * (1.02 + (k % 2 ? 0.12 : -0.04) * (0.6 + h(tick + k + i)));
           pts.push([cx + Math.cos(a) * d, cy + Math.sin(a) * d]);
         }
-        /* El brillo, con el sprite ya pintado y una pasada ancha y suave:
+        /* El brillo, con el sprite ya pintado y dos pasadas finas y suaves:
            el shadowBlur de antes salía caro en una tableta */
         const mid = pts[3];
         glow(ctx, mid[0], mid[1], 0, r * 0.55, "160,220,255", 0.35);
         const path = () => { ctx.beginPath(); for (const [x, y] of pts) ctx.lineTo(x, y); };
-        ctx.strokeStyle = "rgba(160,220,255,.18)";
-        ctx.lineWidth = Math.max(3, r * 0.18);
+        ctx.strokeStyle = "rgba(160,220,255,.08)";
+        ctx.lineWidth = Math.max(3.5, r * 0.2);
+        path(); ctx.stroke();
+        ctx.strokeStyle = "rgba(160,220,255,.16)";
+        ctx.lineWidth = Math.max(2, r * 0.11);
         path(); ctx.stroke();
         ctx.strokeStyle = i % 2 ? "rgba(255,245,160,.95)" : "rgba(170,230,255,.95)";
         ctx.lineWidth = Math.max(1.2, r * 0.05);
