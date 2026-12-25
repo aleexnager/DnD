@@ -3,7 +3,7 @@
 import { openExportChars, importChars } from "./chars-io.js";
 import { afterMove } from "./portals.js";
 import { voiceWidget } from "./voice.js";
-import { $, el, on, esc, lines, sign, pct, hpTone, hpBar, tweenBars, initials, imgURL, toast, modal, confirmBox, shrinkImage, clamp, hpExtra, overlayHost, keepsSpaceEnter, rescueOverlays } from "./util.js";
+import { $, el, on, esc, lines, sign, pct, hpTone, hpBar, tweenBars, initials, imgURL, toast, modal, confirmBox, shrinkImage, clamp, hpExtra, overlayHost, keepsSpaceEnter, rescueOverlays, paintHTML, appendHTML, forgetPaintedHTML } from "./util.js";
 import { acOf, initBonus, pbForCR, cellKey, CONDITIONS, conditionName, ABILITIES, SKILLS, PIN_KINDS, normalizeSound, modOf, normalizeChar, normalizeBeast, bestiaryOf, isBaseBeast, normalizeMap, normalizePin, normalizePortal, uid, encounterDifficulty, MAX_COLS, MAX_ROWS } from "./schema.js";
 import { openAttacks } from "./attacks.js";
 import { feetChars, nextRoomId, visibleCells, foesInSight, roomsOf, hasSight, occupied } from "./los.js";
@@ -272,11 +272,8 @@ function renderPresence(list = store.presence) {
   const locked = doc() && session().locked;
   host.classList.toggle("locked", !!locked);
   const html = `<span class="dot ${store.online ? "" : "off"}"></span>${icon(locked ? "lock" : "wifi", 16)}<span class="lbl">Invitar</span>${others.length ? `<span class="count">${others.length}</span>` : ""}`;
-  if (host.dataset.html !== html) {
-    host.innerHTML = html;
-    host.dataset.html = html;
+  if (paintHTML(host, html))
     host.title = locked ? "Mesa cerrada: no entra nadie nuevo" : "Invitar y ver quién está conectado";
-  }
 }
 
 /* El tamaño de la letra, en %. 0: esto no es la aplicación */
@@ -529,10 +526,11 @@ function renderRail() {
       <button class="chip" data-act="rollInit">${icon("dice", 14)}<span>Tirar iniciativa</span></button>
       <button class="chip" data-act="addToOrder">${icon("plus", 14)}<span>Añadir al combate</span></button>
     </div>`;
-  if (rail.dataset.html === html) return;
-  const slid = (rail.querySelector(".rail-sub") || {}).scrollLeft || 0;   // en el móvil se desliza
-  rail.innerHTML = html;
-  rail.dataset.html = html;
+  let slid = 0;
+  const painted = paintHTML(rail, html, "", () => {
+    slid = (rail.querySelector(".rail-sub") || {}).scrollLeft || 0;   // en el móvil se desliza
+  });
+  if (!painted) return;
 
   const strip = rail.querySelector(".rail-sub");
   strip.scrollLeft = slid;
@@ -591,10 +589,7 @@ function renderTable() {
       <div class="section-title"><h2>Enemigos</h2><span class="line"></span>
         ${monsters.length ? '<button class="btn sm" data-act="clearFoes">Retirar monstruos</button>' : ""}</div>
       ${foesHTML(monsters)}` : ""}`}`;
-  if (view.dataset.html === html) return false;
-  view.innerHTML = html;
-  view.dataset.html = html;
-  return true;
+  return paintHTML(view, html);
 }
 
 /* La mesa vista desde la silla del DM: los jugadores enfrente, sentados, y los
@@ -1359,6 +1354,10 @@ function toggleDrawer(force) {
       const beast = bestiaryOf(doc()).find(x => x.id === row.dataset.id);
       if (beast) slot.innerHTML = statBlockHTML(beast);
     }
+    /* Abrir y cerrar cambia el DOM fuera de lo pintado: si luego se edita
+       solo la ficha, la tarjeta sale idéntica y tiene que repintarse igual,
+       o quedaría dentro la ficha vieja */
+    forgetPaintedHTML(row.closest("#beastList"));
   }, true);
   /* Fotos o iconos para todo el bestiario (y los monstruos ya en la mesa) */
   on(node, "click", "[data-face]", (e, b) => {
@@ -1434,7 +1433,7 @@ function moreBeasts(host) {
   let html = "";
   for (let i = host._bShown; i < end; i++) html += beastCardHTML(list[i]);
   host._bShown = end;
-  host.insertAdjacentHTML("beforeend", html);
+  appendHTML(host, html);
 }
 
 function renderBestiary() {
@@ -1484,8 +1483,7 @@ function renderBestiary() {
   const html = list.length ? count + body : '<p class="prose">No hay ninguna criatura así.</p>';
   host._bList = list;
   host._bShown = shown;
-  if (host.drawn === html) return;
-  host.innerHTML = host.drawn = html;
+  paintHTML(host, html);
   if (filterChanged) host.scrollTop = 0;
 }
 
@@ -1983,7 +1981,7 @@ function renderMap() {
 
   const pick = $("#mapPick", pane);
   const pickHtml = doc().maps.map(m => `<option value="${m.id}" ${m.id === map.id ? "selected" : ""}>${esc(m.name)}</option>`).join("");
-  if (pick.dataset.html !== pickHtml) { pick.innerHTML = pickHtml; pick.dataset.html = pickHtml; }
+  paintHTML(pick, pickHtml);
   if (tokenPop) requestAnimationFrame(placeTokenMenu);
   const roomCam = $("#roomCamBtn", pane);
   roomCam.setAttribute("aria-pressed", String(map.roomCamera));

@@ -284,3 +284,59 @@ export function expand(list) {
   return out.slice(0, 24);
 }
 
+/* Calidad de dibujo: se sale a la de siempre (también en una tableta potente)
+   y solo se afloja un paso si los fotogramas van retrasados un rato, como
+   hace el mapa con su nitidez. El antialiasing no entra: nace con el lienzo
+   y no se puede cambiar sin rehacerlo. */
+export const DICE_QUALITY = [
+  { ratio: 2, shadow: 1024 },
+  { ratio: 1.5, shadow: 1024 },
+  { ratio: 1.5, shadow: 512 },
+  { ratio: 1.25, shadow: 512 },
+  { ratio: 1, shadow: 512 }
+];
+export function dicePacer() {
+  let lag = 1, cutAt = -Infinity, seen = 0;
+  const bins = new Array(101).fill(0);
+  const recent = [];
+  return (now, dt) => {
+    if (!(dt > 0) || dt > 600) return false;
+    seen++;
+    const bin = Math.min(100, Math.round(dt));
+    bins[bin]++;
+    recent.push(bin);
+    if (recent.length > 30) bins[recent.shift()]--;
+    /* Los primeros fotogramas solo miden la pantalla: su intervalo es el
+       percentil bajo de los últimos 30 fotogramas, no el más corto suelto
+       ni el de toda la sesión, para que cambiar a una pantalla de 30 Hz
+       deje de parecer perder fotogramas en cuanto salen de la ventana los
+       de la anterior. La referencia se acota entre 17 y 21 ms: más rápido
+       que 60 Hz no se persigue (la simulación va a 60) y una pantalla de
+       30 Hz, con sus 33 ms siempre, no va retrasada, pero 40 ms seguidos
+       sí afloja aunque nunca se haya visto un fotograma rápido. */
+    if (seen < 30) return false;
+    let acc = 0, base = 100;
+    for (let ms = 0; ms < bins.length; ms++) {
+      acc += bins[ms];
+      if (acc >= recent.length * 0.05) { base = ms; break; }
+    }
+    const ref = Math.min(21, Math.max(17, base));
+    lag = lag * 0.9 + Math.min(4, dt / ref) * 0.1;
+    if (lag < 1.7 || now - cutAt < 900) return false;
+    cutAt = now;
+    lag = 1.2;
+    return true;
+  };
+}
+
+/* Qué aparato anima cada tirada: la tele todas las que recibe, el DM las suyas
+   y las de los jugadores salvo que las silencie, y cada jugador solo las suyas
+   si tiene los dados 3D encendidos en su pantalla. */
+export function shouldShowRoll(entry, { role, sessionId = "", quiet = false, enabled = true } = {}) {
+  if (!entry || !Array.isArray(entry.dice) || !entry.dice.length) return false;
+  if (role === "screen") return true;
+  if (role === "dm") return !(entry.by !== "dm" && quiet);
+  if (role === "player") return !!enabled && !!sessionId && entry.byClient === sessionId;
+  return false;
+}
+

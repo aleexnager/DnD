@@ -2638,7 +2638,7 @@ export class MapView {
        antes obligaban a abrir la ficha para saber qué le pasaba a quién. */
     /* …y sus partículas por encima (llamas, calaveras, corazones). Se
        mueven a un ritmo tranquilo, no a 60 fotogramas: ver draw() */
-    if (auras && this._fxNow && auraFront(ctx, conds, cx, cy, r, t, this.lite)) this._aura = true;
+    if (auras && this._fxNow && auraFront(ctx, conds, cx, cy, r, t)) this._aura = true;
     if (conds.length && g.cell > 18) this.conditionBadges(ctx, g, conds, cx, cy, r);
 
     /* Nombre */
