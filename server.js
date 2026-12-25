@@ -114,6 +114,8 @@ async function writeSafe(file, text) {
   await rename(file + ".tmp", file);
 }
 const exists = f => access(f).then(() => true, () => false);
+/* Leer una carpeta como archivo falla a mitad de respuesta y tumba el proceso */
+const isFile = f => existsSync(f) && statSync(f).isFile();
 const storage = {
   readIndex: () => readJSON(INDEX_FILE),
   writeIndex: index => writeSafe(INDEX_FILE, JSON.stringify(index, null, 1)),
@@ -723,7 +725,7 @@ const handler = async (req, res) => {
     if (p.startsWith("/fotos/")) {
       const name = path.basename(decodeURIComponent(p.slice(7)));
       const file = path.join(FOTOS, name);
-      if (!FACE_EXT.test(name) || !existsSync(file)) { res.writeHead(404); return res.end(); }
+      if (!FACE_EXT.test(name) || !isFile(file)) { res.writeHead(404); return res.end(); }
       res.writeHead(200, {
         "Content-Type": MIME[path.extname(name).toLowerCase()] || "application/octet-stream",
         "Content-Length": statSync(file).size,
@@ -735,7 +737,7 @@ const handler = async (req, res) => {
     if (p.startsWith("/img/")) {
       const name = path.basename(p.slice(5));
       const file = path.join(IMAGES, name);
-      if (!existsSync(file)) { res.writeHead(404); return res.end(); }
+      if (!isFile(file)) { res.writeHead(404); return res.end(); }
       res.writeHead(200, {
         "Content-Type": MIME[path.extname(name)] || "application/octet-stream",
         "Content-Length": statSync(file).size,
