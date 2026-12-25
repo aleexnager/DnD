@@ -3604,6 +3604,8 @@ button.st-pill:active, .buff:active { transform: scale(.95); }
 .dice3d { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 86; pointer-events: none;
   opacity: 0; transition: opacity .42s var(--ease-in); }
 .dice3d.on { opacity: 1; transition: opacity .12s ease; }
+/* En el móvil del jugador: rincón encima de la placa, sin tapar el resultado ni los toques */
+.dice3d.compact { inset: auto 8px 142px auto; width: min(260px, 68vw); height: min(170px, 26vh); }
 .dice3d-result {
   position: fixed; left: 50%; bottom: max(12vh, 90px); z-index: 87; pointer-events: none;
   display: grid; justify-items: center; gap: 2px; min-width: 180px; max-width: min(560px, 90vw); padding: 12px 22px 14px;
@@ -3617,6 +3619,14 @@ button.st-pill:active, .buff:active { transform: scale(.95); }
 .dice3d-result b { font: 700 54px/1 var(--sans); color: var(--accent-soft); }
 .dice3d-result span { font-size: 15px; line-height: 1.35; color: var(--vellum); overflow-wrap: anywhere; }
 .dice3d-result i { font-style: normal; font: 700 12px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; }
+.dice3d-result.compact {
+  left: auto; right: 10px; bottom: 74px; min-width: 96px; max-width: min(240px, 64vw);
+  padding: 6px 12px 7px; border-radius: 12px; transform: translateY(10px) scale(.96);
+}
+.dice3d-result.compact.on { transform: translateY(0) scale(1); }
+.dice3d-result.compact small { font-size: 10px; }
+.dice3d-result.compact b { font-size: 32px; }
+.dice3d-result.compact span { font-size: 12px; }
 .dice3d-result.crit { border-color: var(--heal-line); }
 .dice3d-result.crit b, .dice3d-result.crit i { color: #8fe39a; }
 .dice3d-result.crit.on b { animation: critGlow 1.6s ease .1s both; }
@@ -3629,6 +3639,7 @@ body.screen .dice3d-result b { font-size: 84px; }
 body.screen .dice3d-result small { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) {
   .dice3d-result { transform: translate(-50%, 0); }
+  .dice3d-result.compact { transform: none; }
   .dice3d-result.crit.on b, .dice3d-result.fumble.on b { animation: none; }
 }
 

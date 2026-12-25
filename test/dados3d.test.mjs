@@ -3,7 +3,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { shapeOf, simulate, labelsFor, expand, dot, qRot } from "../public/js/dice3d-core.js";
+import { shapeOf, simulate, labelsFor, expand, shouldShowRoll, dot, qRot } from "../public/js/dice3d-core.js";
 import { roll, diceOf, cleanDice } from "../public/js/dice.js";
 import { createEngine } from "../public/js/engine.js";
 import "../public/js/spells.js";
@@ -79,8 +79,37 @@ test("el servidor guarda los dados limpios y adjunta los de ataques y conjuros",
   const mine = eng.doc.log[eng.doc.log.length - 1];
   assert.deepEqual(mine.dice, [{ f: 20, v: 9 }]);
   assert.equal(mine.by, "player");
+  assert.equal(mine.byClient, "p1");
   await eng.run(dm, [{ type: "attack.resolve", attackerId: "m1", targetId: "pc1", attack: { name: "Cimitarra", atk: 4, damage: "1d6+2", type: "cortante" } }]);
   const atk = eng.doc.log.filter(e => e.kind === "attack").pop();
   assert.equal(atk.by, "dm");
+  assert.equal(atk.byClient, "dm1");
   assert.ok(atk.dice.some(d => d.f === 20), "el d20 del ataque");
+  await eng.run(pl, [{ type: "attack.resolve", attackerId: "pc1", targetId: "m1", attack: { name: "Espada", atk: 5, damage: "1d8+3", type: "cortante" } }]);
+  const plAtk = eng.doc.log.filter(e => e.kind === "attack").pop();
+  assert.equal(plAtk.by, "player");
+  assert.equal(plAtk.byClient, "p1");
+  await eng.run(pl, [{ type: "spell.cast", casterId: "pc1", targets: ["m1"], spell: { id: "rayo-de-fuego", name: "Rayo de fuego", level: 0, mode: "attack", damage: "1d10", type: "fuego" } }]);
+  const plSpell = eng.doc.log.filter(e => e.dice && e.dice.length).pop();
+  assert.equal(plSpell.byClient, "p1");
+});
+
+test("cada jugador solo anima sus propias tiradas cuando tiene los dados 3D encendidos", () => {
+  const mine = { by: "player", byClient: "p1", dice: [{ f: 20, v: 14 }] };
+  const other = { by: "player", byClient: "p2", dice: [{ f: 20, v: 7 }] };
+  const dmRoll = { by: "dm", byClient: "dm1", dice: [{ f: 20, v: 19 }] };
+
+  assert.equal(shouldShowRoll(mine, { role: "player", sessionId: "p1", enabled: true }), true);
+  assert.equal(shouldShowRoll(mine, { role: "player", sessionId: "p1", enabled: false }), false);
+  assert.equal(shouldShowRoll(other, { role: "player", sessionId: "p1", enabled: true }), false);
+  assert.equal(shouldShowRoll(dmRoll, { role: "player", sessionId: "p1", enabled: true }), false);
+  assert.equal(shouldShowRoll(mine, { role: "player", sessionId: "", enabled: true }), false);
+  assert.equal(shouldShowRoll(mine, { role: "screen" }), true);
+  assert.equal(shouldShowRoll(mine, { role: "dm", quiet: true }), false);
+  assert.equal(shouldShowRoll(dmRoll, { role: "dm", quiet: true }), true);
+
+  /* En el rincón compacto del móvil los dados también acaban dentro del recuadro */
+  const sim = simulate(expand([{ f: 20, v: 17 }, { f: 8, v: 6 }]), { x: 4.9, z: 2.9, low: 0.85 }, seeded(7));
+  const last = sim.frames[sim.frames.length - 1];
+  for (const s of last) assert.ok(Math.abs(s.p[0]) <= 5.5 && s.p[2] >= -3.5 && s.p[2] <= 2.9 * 0.85 + 0.6);
 });
