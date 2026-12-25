@@ -117,8 +117,10 @@ const readJSON = async file => {
    mitad, el archivo bueno sigue entero */
 async function writeSafe(file, text) {
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file + ".tmp", text, "utf8");
-  await rename(file + ".tmp", file);
+  /* Un temporal propio por escritura: dos guardados a la vez no se pisan */
+  const tmp = file + "." + rid(4) + ".tmp";
+  await writeFile(tmp, text, "utf8");
+  await rename(tmp, file);
 }
 const exists = f => access(f).then(() => true, () => false);
 /* Leer una carpeta como archivo falla a mitad de respuesta y tumba el proceso */
@@ -282,24 +284,29 @@ const json = (res, code, obj) => {
 function readBody(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    let size = 0, tooBig = false;
+    let size = 0, done = false;
+    const fail = err => {
+      if (done) return;
+      done = true;
+      chunks.length = 0;
+      reject(err);
+    };
     req.on("data", d => {
+      if (done) return;
       size += d.length;
       if (size > limit) {
         /* Sin destruir la conexión: se drena y el cliente recibe un 413 legible. */
-        if (!tooBig) {
-          tooBig = true;
-          chunks.length = 0;
-          const err = new Error("Archivo demasiado grande");
-          err.status = 413;
-          reject(err);
-        }
+        const err = new Error("Archivo demasiado grande");
+        err.status = 413;
+        fail(err);
         return;
       }
       chunks.push(d);
     });
-    req.on("end", () => { if (!tooBig) resolve(Buffer.concat(chunks)); });
-    req.on("error", err => { if (!tooBig) reject(err); });
+    req.on("end", () => { if (!done) { done = true; resolve(Buffer.concat(chunks)); } });
+    req.on("aborted", () => fail(Object.assign(new Error("Petición interrumpida"), { status: 400 })));
+    req.on("close", () => { if (!req.complete) fail(Object.assign(new Error("Petición interrumpida"), { status: 400 })); });
+    req.on("error", fail);
   });
 }
 
@@ -382,10 +389,11 @@ function creatorArt() {
 }
 
 const handler = async (req, res) => {
-  const url = new URL(req.url, "http://" + (req.headers.host || "localhost"));
-  const p = url.pathname;
-
   try {
+    /* Un Host o una URL mal formados no pueden tumbar el proceso */
+    const url = new URL(req.url, "http://" + String(req.headers.host || "localhost"));
+    const p = url.pathname;
+    res.setHeader("X-Content-Type-Options", "nosniff");
     /* Con las direcciones de red del DM: «localhost» no le sirve a nadie más */
     if (p === "/api/hello") {
       res.setHeader("X-Mesa", MESA_ID);
@@ -686,8 +694,7 @@ const handler = async (req, res) => {
             return json(res, 400, { error: "Planos enseñados no válidos" });
           saved.lessons = l;
         }
-        await writeFile(WALL_MODEL_FILE + ".tmp", JSON.stringify(saved));
-        await rename(WALL_MODEL_FILE + ".tmp", WALL_MODEL_FILE);
+        await writeSafe(WALL_MODEL_FILE, JSON.stringify(saved));
         return json(res, 200, { ok: true });
       }
     }
@@ -765,8 +772,10 @@ const handler = async (req, res) => {
     }
     return serveStatic(req, res, file);
   } catch (err) {
-    if (!res.headersSent) json(res, err.status || 500, { error: err.message });
-    else res.end();
+    if (!res.headersSent) {
+      const bad = err instanceof SyntaxError || err instanceof URIError || err.code === "ERR_INVALID_URL";
+      json(res, bad ? 400 : err.status || 500, { error: bad ? "Petición no válida" : err.message });
+    } else res.end();
   }
 };
 

@@ -288,7 +288,7 @@ export function mergeLog(cache, payload) {
   let kept = cache;
   if (!first) kept = [];
   else {
-    const cut = cache.findIndex(e => e.id === first);
+    const cut = cache.findIndex(e => e && e.id === first);
     if (cut > 0) kept = cache.slice(cut);
   }
   return payload.logTail.length ? [...kept, ...payload.logTail] : kept;

@@ -294,10 +294,13 @@ export const isSecret = () => secret;
 export function renderLog(host, { toEnd = false } = {}) {
   const doc = store.doc;
   if (!host || !doc) return;
+  const kindOf = e => ["roll", "chat", "event", "attack", "note"].includes(e.kind) ? e.kind
+    : e.text ? "event" : "roll";
   const keep = e => filter === "todo" ? true
-    : filter === "chat" ? e.kind === "chat"
-    : e.kind === "roll" || e.kind === "attack";
-  const list = doc.log.filter(keep).slice(-70);
+    : filter === "chat" ? kindOf(e) === "chat"
+    : kindOf(e) === "roll" || kindOf(e) === "attack";
+  const list = (Array.isArray(doc.log) ? doc.log : [])
+    .filter(e => e && typeof e === "object" && keep(e)).slice(-70);
   const last = list[list.length - 1];
   const newest = last ? String(last.id || last.ts) : "";
   const first = host.dataset.newest === undefined;
@@ -320,27 +323,28 @@ export function renderLog(host, { toEnd = false } = {}) {
   if (!grew && !first && !toEnd) return;   // nada nuevo: no se repinta ni se mueve
 
   host.innerHTML = list.map((e, i) => {
-    const cls = [e.kind, e.crit ? "crit" : "", e.fumble ? "fumble" : "", e.secret || e.private ? "secret" : "", i >= from ? "fresh" : ""].join(" ");
-    if (e.kind === "chat") {
+    const kind = kindOf(e);
+    const cls = esc([kind, e.crit ? "crit" : "", e.fumble ? "fumble" : "", e.secret || e.private ? "secret" : "", i >= from ? "fresh" : ""].join(" "));
+    if (kind === "chat") {
       const mine = store.session && e.actor === store.session.name;
-      const who = (e.names || []).join(", ");
+      const who = (Array.isArray(e.names) ? e.names : e.names ? [e.names] : []).join(", ");
       return `<div class="entry chat ${e.private ? "secret" : ""} ${i >= from ? "fresh" : ""}">
         <div class="top"><span class="who">${esc(e.actor || "")}</span>
           ${e.private ? `<span class="detail">${mine ? "solo a " + esc(who) : "en privado"}</span>` : ""}
           <span class="time">${hhmm(e.ts)}</span></div>
         <p class="said">${esc(e.text)}</p></div>`;
     }
-    if (e.kind === "note") {
+    if (kind === "note") {
       return `<div class="entry event ${i >= from ? "fresh" : ""}">
         <div class="top"><span class="who">${esc(e.actor || "")}</span><span class="time">${hhmm(e.ts)}</span></div>
         <p>${esc(e.text)}</p></div>`;
     }
-    if (e.kind === "event") {
+    if (kind === "event") {
       return `<div class="entry ${cls}">
         <div class="top"><span class="who">${esc(e.actor || "")}</span><span class="time">${hhmm(e.ts)}</span></div>
         <p>${esc(e.text)}</p></div>`;
     }
-    if (e.kind === "attack") {
+    if (kind === "attack") {
       return `<div class="entry ${cls}">
         <div class="top"><span class="who">${esc(e.actor || "")}</span>
           <span class="detail">${esc(e.label || "")}</span><span class="time">${hhmm(e.ts)}</span></div>
@@ -354,7 +358,7 @@ export function renderLog(host, { toEnd = false } = {}) {
         <span class="detail">${esc(e.label || e.formula)}${tag}${e.secret ? " · en secreto" : ""}${e.private ? " · solo al DM" : ""}</span>
         <span class="time">${hhmm(e.ts)}</span>
       </div>
-      <div><span class="result tnum">${e.total}</span>
+      <div><span class="result tnum">${esc(e.total)}</span>
         <span class="detail">${esc(e.detail)}</span>
         ${e.crit ? '<span class="detail"> · crítico</span>' : ""}${e.fumble ? '<span class="detail"> · pifia</span>' : ""}
       </div>

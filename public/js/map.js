@@ -375,8 +375,8 @@ export class MapView {
     const log = this.data.log;
     if (!log || log === this._lastLog) return;
     this._lastLog = log;
-    const fresh = this._told ? log.filter(e => e.fx && !this._told.has(e.id)) : [];
-    this._told = new Set(log.filter(e => e.fx).map(e => e.id));
+    const fresh = this._told ? log.filter(e => e && e.fx && !this._told.has(e.id)) : [];
+    this._told = new Set(log.filter(e => e && e.fx).map(e => e.id));
     const map = this.data.map;
     if (!map || this.still()) { this._runs = []; return; }
     const spot = id => { const c = (this.data.chars || []).find(x => x.id === id); if (!c || c.mapId !== map.id || c.mx === null || c.mx === undefined) return null; const n = footprint(c) / 2; return { x: c.mx + n, y: c.my + n }; };
