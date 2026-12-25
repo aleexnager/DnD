@@ -13,7 +13,7 @@
    (public/vendor/three, MIT), que solo se carga la primera vez. */
 
 import { store, onState } from "./net.js";
-import { shapeOf, simulate, labelsFor, expand, shouldShowRoll, norm, dot, sub, cross, DICE_QUALITY, dicePacer } from "./dice3d-core.js";
+import { shapeOf, simulate, labelsFor, expand, norm, dot, sub, cross } from "./dice3d-core.js";
 import { burstFrom, edgeFlash } from "./efectos.js";
 import { overlayHost } from "./util.js";
 import { setRoller, diceDown } from "./combatefx.js";
@@ -140,8 +140,9 @@ async function stage() {
   label.className = "dice3d-result";
   label.setAttribute("role", "status");
   overlayHost().append(canvas, label);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, DICE_QUALITY[0].ratio));
+  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touch ? 1.5 : 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -153,57 +154,28 @@ async function stage() {
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.position.set(-8, 30, 12);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(DICE_QUALITY[0].shadow, DICE_QUALITY[0].shadow);
+  sun.shadow.mapSize.set(touch ? 512 : 1024, touch ? 512 : 1024);
   Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 80 });
   sc.add(sun);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.38 }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   sc.add(floor);
-  let compact = false;
   const resize = () => {
-    const w = compact ? Math.min(260, innerWidth * 0.68) : innerWidth;
-    const h = compact ? Math.min(170, innerHeight * 0.26) : innerHeight;
+    const w = innerWidth, h = innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   };
   addEventListener("resize", resize);
   resize();
-  /* Solo se afloja si el aparato no llega (ver dicePacer): una tableta
-     potente se queda con la calidad de siempre, y la que no llega baja un
-     paso cada vez y se queda ahí para las siguientes tiradas. */
-  let quality = 0;
-  const pacer = dicePacer();
-  const ease = () => {
-    if (quality >= DICE_QUALITY.length - 1) return;
-    const q = DICE_QUALITY[++quality];
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.ratio));
-    if (sun.shadow.mapSize.x !== q.shadow) {
-      sun.shadow.mapSize.set(q.shadow, q.shadow);
-      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-    }
-    resize();
-  };
   /* Lo que se ve del suelo a la altura de los dados, para poner las paredes */
   const bounds = () => {
     const vFov = camera.fov * Math.PI / 180, dist = camera.position.length();
     const halfH = Math.tan(vFov / 2) * dist, halfW = halfH * camera.aspect;
-    return compact
-      ? { x: Math.max(3.6, halfW * 0.84 - 0.9), z: Math.max(2.8, halfH * 0.82 - 0.8), low: 0.85 }
-      : { x: Math.max(6, halfW * 0.88 - 1), z: Math.max(5, halfH * 0.8 - 1), low: 0.45 };
+    return { x: Math.max(6, halfW * 0.88 - 1), z: Math.max(5, halfH * 0.8 - 1), low: 0.45 };
   };
-  return (scene = {
-    renderer, sc, camera, canvas, label, bounds,
-    pace: (now, dt) => { if (pacer(now, dt)) ease(); },
-    setCompact(value) {
-      compact = !!value;
-      /* En móvil el rincón es pequeño: se acerca la cámara para que los números se lean bien */
-      camera.position.set(0, compact ? 15.5 : 27, compact ? 2.4 : 4);
-      camera.lookAt(0, 0, 0);
-      resize();
-    }
-  });
+  return (scene = { renderer, sc, camera, canvas, label, bounds });
 }
 
 /* ---------- Colores: los de quien tira ---------- */
@@ -219,33 +191,29 @@ function colorFor(entry) {
 /* ---------- Una tirada ---------- */
 const queue = [];
 let busy = false;
-export function showRoll(entry, compact = false) {
+export function showRoll(entry) {
   if (!entry || !Array.isArray(entry.dice) || !entry.dice.length) return;
   /* Con la pestaña escondida no se anima (el navegador para las animaciones
      y saltaría tarde, al volver): la tirada ya está en el registro */
   if (typeof document !== "undefined" && document.hidden) return diceDown(entry.id);
-  if (queue.length >= 2) diceDown(queue.shift().entry.id);
-  queue.push({ entry, compact });
+  if (queue.length >= 2) diceDown(queue.shift().id);
+  queue.push(entry);
   if (!busy) next();
 }
 async function next() {
-  const item = queue.shift();
-  if (!item) { busy = false; return; }
-  const { entry, compact } = item;
+  const entry = queue.shift();
+  if (!entry) { busy = false; return; }
   busy = true;
-  try { await play(entry, compact); } catch (err) { console.warn("Dados 3D:", err && err.stack); }
+  try { await play(entry); } catch (err) { console.warn("Dados 3D:", err && err.stack); }
   diceDown(entry.id);
   next();
 }
 
-async function play(entry, compact = false) {
+async function play(entry) {
   const st = await stage();
   const { renderer, sc, camera, canvas, label } = st;
   const parent = overlayHost();
   if (canvas.parentNode !== parent) parent.append(canvas, label);
-  st.setCompact(compact);
-  canvas.classList.toggle("compact", compact);
-  label.classList.toggle("compact", compact);
   const dice = expand(entry.dice);
   const b = st.bounds();
   const sim = simulate(dice, b);
@@ -262,16 +230,12 @@ async function play(entry, compact = false) {
   /* Reproducir lo grabado; con «reducir movimiento», solo el final */
   const frames = quick ? [last] : sim.frames;
   const t0 = performance.now(), fps = 60;
-  let lastTick = null;
   await new Promise(done => {
     /* Si la pestaña se esconde a mitad, se acaba sin esperar */
     const bail = () => { if (document.hidden) { document.removeEventListener("visibilitychange", bail); done(); } };
     document.addEventListener("visibilitychange", bail);
     const tick = now => {
       if (document.hidden) return;
-      /* Los primeros fotogramas compilan y suben texturas: no cuentan */
-      if (lastTick !== null && now - t0 > 400) st.pace(now, now - lastTick);
-      lastTick = now;
       /* El reloj de requestAnimationFrame puede ir un pelo por detrás de t0 */
       const k = Math.max(0, Math.min(frames.length - 1, Math.floor((now - t0) / 1000 * fps)));
       frames[k].forEach((s, i) => { meshes[i].position.set(...s.p); meshes[i].quaternion.set(...s.q); });
@@ -283,7 +247,7 @@ async function play(entry, compact = false) {
   /* Los dados descartados (ventaja o desventaja) se apagan */
   dice.forEach((d, i) => { if (d.x) meshes[i].material.forEach(m => { m.opacity = 0.35; }); });
   renderer.render(sc, camera);
-  showResult(label, entry, compact);
+  showResult(label, entry);
   diceDown(entry.id);
   await wait(3000);
   canvas.classList.remove("on");
@@ -298,38 +262,37 @@ async function play(entry, compact = false) {
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-function showResult(label, e, compact = false) {
+function showResult(label, e) {
   const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const head = [e.actor, e.label || e.formula].filter(Boolean).join(" · ");
   const big = e.kind === "roll" ? String(e.total) : "";
   const line = e.kind === "roll" ? "" : String(e.text || "").split("\n")[0];
-  label.className = "dice3d-result on" + (compact ? " compact" : "") + (e.crit ? " crit" : e.fumble ? " fumble" : "") + (big ? "" : " text");
+  label.className = "dice3d-result on" + (e.crit ? " crit" : e.fumble ? " fumble" : "") + (big ? "" : " text");
   label.innerHTML = `<small>${esc(head)}</small>${big ? `<b class="tnum">${esc(big)}</b>` : `<span>${esc(line)}</span>`}${e.crit ? "<i>¡Crítico!</i>" : e.fumble ? "<i>Pifia</i>" : ""}`;
   /* El momento de la tirada: un crítico revienta en chispas doradas y
      verdes; una pifia apaga la pantalla en rojo */
-  if (e.crit && !compact) {
+  if (e.crit) {
     edgeFlash("crit");
     setTimeout(() => burstFrom(label, { colors: ["#fff4c9", "#ffd36b", "#8fe39a", "#c89b4a"], count: 40, power: 1.5, size: 7, life: 1400 }), 120);
-  } else if (e.fumble && !compact) {
+  } else if (e.fumble) {
     edgeFlash("blood");
     setTimeout(() => burstFrom(label, { colors: ["#ff8a8a", "#d24040", "#5a1517"], count: 16, power: 0.6, size: 5 }), 120);
   }
 }
 
 /* ---------- Quién ve qué ----------
-   La tele: todas las tiradas que le llegan. El DM: las suyas siempre (también
-   las secretas) y las de los jugadores salvo que haya pedido no verlas. Un
-   jugador solo anima las suyas en un rincón, si tiene el interruptor encendido. */
+   La tele: todas las tiradas que le llegan (el servidor no le manda las
+   secretas del DM ni las de un jugador solo al DM). El DM: las suyas
+   siempre (también las secretas) y las de los jugadores salvo que haya
+   pedido no verlas («Tiradas de los jugadores solo en la tele»). */
 let started = false;
-export function startDice3D({ role, quiet = () => false, enabled = () => true } = {}) {
-  if (started || !["screen", "dm", "player"].includes(role)) return;
+export function startDice3D({ role, quiet = () => false } = {}) {
+  if (started || (role !== "screen" && role !== "dm")) return;
   started = true;
-  /* three.js se trae en segundo plano en la tele y el DM; en un móvil solo al
-     tirar, para no cargar 600 KB a quien no lo use */
-  if (role !== "player") {
-    setTimeout(() => { loadThree().catch(() => {}); }, 2500);
-    setRoller(e => !document.hidden && shouldShowRoll(e, { role, quiet: quiet() }));
-  }
+  /* three.js se trae en segundo plano al poco de entrar: así la primera
+     tirada no espera a descargarlo en una tele o un portátil lentos */
+  setTimeout(() => { loadThree().catch(() => {}); }, 2500);
+  setRoller(e => !document.hidden && !!(e.dice && e.dice.length) && !(role === "dm" && e.by !== "dm" && quiet()));
   const seen = new Set();
   let ready = false;
   /* Lo que ya estaba en el registro al entrar no se tira otra vez */
@@ -341,8 +304,9 @@ export function startDice3D({ role, quiet = () => false, enabled = () => true } 
     for (const e of log) {
       if (seen.has(e.id)) continue;
       seen.add(e.id);
-      const ok = shouldShowRoll(e, { role, sessionId: store.session && store.session.id, quiet: quiet(), enabled: enabled() });
-      if (ok) showRoll(e, role === "player");
+      if (!e.dice || !e.dice.length) continue;
+      if (role === "dm" && e.by !== "dm" && quiet()) continue;
+      showRoll(e);
     }
   });
 }

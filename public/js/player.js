@@ -4,12 +4,12 @@
 import { exportChars, importChars } from "./chars-io.js";
 import { afterMove } from "./portals.js";
 import { voiceWidget } from "./voice.js";
-import { $, el, on, esc, lines, sign, pct, hpTone, hpBar, tweenBars, initials, imgURL, toast, modal, clamp, hpExtra, rescueOverlays, paintHTML, forgetPaintedHTML } from "./util.js";
+import { $, el, on, esc, lines, sign, pct, hpTone, hpBar, tweenBars, initials, imgURL, toast, modal, clamp, hpExtra, rescueOverlays } from "./util.js";
 import { ABILITIES, SKILLS, modOf, acOf, acParts, initBonus } from "./schema.js";
 import { store, onState, onStatus, onPresence, op, patchChar, leave, aimAt } from "./net.js";
 import { feetApart } from "./los.js";
 import { condPill } from "./chips.js";
-import { dicePanel, renderLog, throwDice, tellTable, wantsPlayerDice3D } from "./dice-panel.js";
+import { dicePanel, renderLog, throwDice, tellTable } from "./dice-panel.js";
 import { openAttacks, areaAttacks, slotsLeft, shapeLabel } from "./attacks.js";
 import { openCharEditor, openConditions, openTempAC, acShield } from "./char-editor.js";
 import { openBuilder } from "./creador.js";
@@ -24,7 +24,6 @@ import { tourButton, inviteTour } from "./tour.js";
 import { styleOf, styleLabel, fxHTML, sigilHTML, ensureStyles } from "./estilos.js";
 import { currentLang } from "./i18n.js";
 import { watchCombat, watchKnockouts, watchLevels, yourTurn, edgeFlash } from "./efectos.js";
-import { startDice3D } from "./dice3d.js";
 
 let tab = "ficha";
 let lastArea = null;      // la última área de conjuro colocada en el mapa
@@ -110,7 +109,6 @@ const doc = () => store.doc;
 const me = () => doc().chars.find(c => c.id === store.session.charId) || null;
 
 export function mountPlayer(root) {
-  startDice3D({ role: "player", enabled: wantsPlayerDice3D });
   ensureStyles();
   root.innerHTML = `
     <div class="shell">
@@ -198,7 +196,9 @@ function render() {
     pane.style.height = "";
     delete pane.dataset.map;
     delete pane.dataset.dice;
-    forgetPaintedHTML(pane);
+    delete pane.dataset.sheetHtml;
+    delete pane.dataset.partyHtml;
+    delete pane.dataset.pickerHtml;
     if (mapView) mapView.destroy();
     mapView = null;
   }
@@ -230,8 +230,8 @@ function noticeTurn(mine) {
     const html = mineTurn
       ? `<b>Es tu turno</b><small>ronda ${combat.round}${mine.used && mine.used.move ? ` · llevas ${mine.used.move} pies` : ""}</small>`
       : `<b>Turno de ${esc(now ? now.name : "—")}</b><small>ronda ${combat.round}${next ? " · después " + esc(next.name) : ""}</small>`;
-    paintHTML(flash, html);
-  } else forgetPaintedHTML(flash);
+    if (flash.dataset.html !== html) { flash.innerHTML = html; flash.dataset.html = html; }
+  } else if (flash.dataset.html) { flash.dataset.html = ""; }
   if (mineTurn && nowId !== lastTurnId) {
     if (navigator.vibrate) navigator.vibrate([90, 60, 90]);
     if (!yourTurn(mine)) toast("Te toca", "good");
@@ -302,7 +302,7 @@ function renderAsks(mine) {
   const list = (doc().session.requests || []).filter(r => mine && r.ids.includes(mine.id));
   const html = list.map(r => `<button class="ask" data-ask="${r.id}" data-formula="${esc(r.formula)}" data-label="${esc(r.label)}" data-dc="${r.dc}">
       El DM te pide: <b>${esc(r.label)}</b>${r.dc ? ` · CD ${r.dc}` : ""} <span>tirar</span></button>`).join("");
-  paintHTML(host, html);
+  if (host.dataset.html !== html) { host.innerHTML = html; host.dataset.html = html; }
 }
 
 /* ---------- Sin personaje todavía ---------- */
@@ -312,6 +312,8 @@ function renderPicker(pane) {
   if (mapView) { mapView.destroy(); mapView = null; }
   delete pane.dataset.map;
   delete pane.dataset.dice;
+  delete pane.dataset.sheetHtml;
+  delete pane.dataset.partyHtml;
   const pcs = doc().chars.filter(c => c.kind === "pc");
   const heldBy = id => (store.presence.find(p => p.charId === id && p.role === "player" && p.id !== store.session.id) || {}).name;
   const html = `
@@ -329,7 +331,10 @@ function renderPicker(pane) {
       <button class="btn primary" data-new>${withIcon("userPlus", "Crear mi personaje")}</button>
       <button class="btn" data-import-me>${withIcon("upload", "Traer mi ficha de otra partida")}</button>
     </div>`;
-  paintHTML(pane, html, "picker", () => rescueOverlays(pane));
+  if (pane.dataset.pickerHtml === html) return;
+  rescueOverlays(pane);
+  pane.innerHTML = html;
+  pane.dataset.pickerHtml = html;
 }
 
 /* ---------- Ficha ---------- */
@@ -456,9 +461,11 @@ function renderSheet(pane, c, opts = {}) {
         ${sheetTabsHTML(c, tabNow)}
       </section>
     </div>`;
-  const painted = paintHTML(pane, html, (opts.readOnly ? "sheet-ro|" : "sheet|") + nextCls, () => rescueOverlays(pane));
-  if (!painted) return false;
+  if (!opts.readOnly && pane.dataset.sheetHtml === html && pane.className === nextCls) return false;
   pane.className = nextCls;
+  rescueOverlays(pane);
+  pane.innerHTML = html;
+  if (!opts.readOnly) pane.dataset.sheetHtml = html;
   if (opts.readOnly) readOnlySheet(pane, c);
   return true;
 }
@@ -524,7 +531,11 @@ function renderParty(pane) {
       <div class="party-strip faded">
         ${foes.filter(f => f.memory).map(foeRow).join("")}
       </div>` : ""}`;
-  return paintHTML(pane, html, "party", () => rescueOverlays(pane));
+  if (pane.dataset.partyHtml === html) return false;
+  rescueOverlays(pane);
+  pane.innerHTML = html;
+  pane.dataset.partyHtml = html;
+  return true;
 }
 
 const foeRow = f => `<div class="mate" style="--tone:${esc(f.color)}">
@@ -576,8 +587,8 @@ function pickArea(pane) {
 function renderMap(pane, mine) {
   const map = doc().maps[0];
   if (!map) {
-    paintHTML(pane, '<div class="empty"><h3>El DM no está enseñando ningún mapa</h3><p>Cuando lo haga, aparecerá aquí.</p></div>',
-      "sin-mapa", () => rescueOverlays(pane));
+    rescueOverlays(pane);
+    pane.innerHTML = '<div class="empty"><h3>El DM no está enseñando ningún mapa</h3><p>Cuando lo haga, aparecerá aquí.</p></div>';
     if (mapView) mapView.destroy();
     delete pane.dataset.map;
     mapView = null;
@@ -585,7 +596,6 @@ function renderMap(pane, mine) {
   }
   if (!pane.dataset.map || !mapView) {
     rescueOverlays(pane);
-    forgetPaintedHTML(pane);
     /* Las herramientas, arriba (solo iconos en el móvil); la vista, en
        botones que flotan sobre el plano, dentro del tablero: así siguen a
        mano también a pantalla completa */
@@ -729,7 +739,6 @@ function fitMapPane() {
 function renderDice(pane) {
   if (!pane.dataset.dice) {
     rescueOverlays(pane);
-    forgetPaintedHTML(pane);
     pane.innerHTML = "";
     const panel = dicePanel({ isDM: false });
     panel.classList.add("open");

@@ -108,9 +108,7 @@ class Motion {
   }
   setMask(key, src) {
     if (this._mask === key) return;
-    /* La clave puede ser la máscara entera en texto: para la vista basta un
-       contador que sube cuando cambia, sin copiarla a cada fotograma */
-    this._mask = key; this._maskSeq = (this._maskSeq || 0) + 1; this.put(1, src);
+    this._mask = key; this.put(1, src);
     const c = document.createElement("canvas"), w = c.width = src.naturalWidth || src.width, h = c.height = src.naturalHeight || src.height, x = c.getContext("2d", { willReadFrequently: true });
     x.drawImage(src, 0, 0);
     this.box = movingBox(x.getImageData(0, 0, w, h).data, w, h);
@@ -146,7 +144,7 @@ class Motion {
     if (w < 2 || h < 2) return;
     const s = Math.min(dpr, Math.sqrt(Math.min(maxPixels, this.maxPixels) / (w * h))), rw = Math.max(2, Math.round(w * s)), rh = Math.max(2, Math.round(h * s)), gl = this.gl, u = this.u, cv = this.canvas;
     const now = performance.now();
-    const view = `${rw}|${rh}|${x0 - x}|${y0 - y}|${cell}|${this._img}|${this._maskSeq || 0}|${wind}`;
+    const view = `${rw}|${rh}|${x0 - x}|${y0 - y}|${cell}|${this._img}|${this._mask}|${wind}`;
     const blit = () => {
       ctx.save(); ctx.imageSmoothingEnabled = true;
       ctx.drawImage(cv, 0, cv.height - rh, rw, rh, x0, y0, w, h);
@@ -167,11 +165,6 @@ class Motion {
 }
 
 const pool = new Map();
-/* Las claves de imagen y máscara salen de un contador común: el Motion
-   guardado sobrevive a quien lo usa (la forja se abre y se cierra) y una
-   clave repetida daría por puesta la textura anterior */
-let motionKey = 0;
-export const nextMotionKey = () => ++motionKey;
 /* Uno por quien lo usa (el tablero, la forja), o null si no hay WebGL */
 export function getMotion(name = "map") {
   if (!pool.has(name)) { let m; try { m = new Motion(); } catch { m = { ok: false }; } pool.set(name, m); }

@@ -11,8 +11,7 @@ import assert from "node:assert/strict";
 import * as F from "../public/js/forja-core.js";
 import { sceneDesign } from "../public/js/forja-scenes.js";
 import { normalizeFx, splitFx } from "../public/js/mapfx.js";
-import { movingBox, nextMotionKey } from "../public/js/mapmotion.js";
-import { readFileSync } from "node:fs";
+import { movingBox } from "../public/js/mapmotion.js";
 import { normalizeMap } from "../public/js/schema.js";
 
 const strip = d => JSON.stringify(d, (k, v) => (k === "id" ? undefined : v));
@@ -141,18 +140,6 @@ test("solo se anima el trozo de la foto donde algo se mueve, y nada si no lo hay
   assert.deepEqual(movingBox(px, w, h), [0.3, 0.2, 0.7, 1]);
   px[0] = 200;   // en la esquina el margen no se sale
   assert.deepEqual(movingBox(px, w, h), [0, 0, 0.7, 1]);
-});
-
-test("las claves de la forja no se repiten al reabrirla", () => {
-  /* El Motion de la forja se guarda entre aperturas: si el plano y la
-     máscara volvieran a la clave 1, daría por puestas las texturas del
-     diseño anterior y se animaría ese en vez del nuevo */
-  const first = [nextMotionKey(), nextMotionKey()];
-  const second = [nextMotionKey(), nextMotionKey()];
-  assert.equal(new Set([...first, ...second]).size, 4);
-  const forja = readFileSync(new URL("../public/js/forja.js", import.meta.url), "utf8");
-  assert.equal([...forja.matchAll(/key: nextMotionKey\(\)/g)].length, 2,
-    "el plano y la máscara sacan la clave del contador común");
 });
 
 test("los efectos se dejan en forma antes de guardarlos en el mapa", () => {

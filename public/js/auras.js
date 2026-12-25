@@ -201,30 +201,24 @@ const AURAS = {
 
   paralizado: {
     back: (ctx, cx, cy, r, t) => glow(ctx, cx, cy, r * 0.8, r * 1.5, "120,210,255", 0.3 + 0.2 * (Math.floor(t / 90) % 2)),
-    front: (ctx, cx, cy, r, t) => {
+    front: (ctx, cx, cy, r, t, lite) => {
       const tick = Math.floor(t / 110);
       ctx.lineCap = "round"; ctx.lineJoin = "round";
       for (let i = 0; i < 3; i++) {
         if (h(tick * 7 + i) < 0.25) continue;
         const a0 = h(tick * 3 + i) * TAU, len = 0.6 + h(tick + i * 5) * 0.6;
-        const pts = [];
+        ctx.strokeStyle = i % 2 ? "rgba(255,245,160,.95)" : "rgba(170,230,255,.95)";
+        ctx.lineWidth = Math.max(1.2, r * 0.05);
+        if (!lite) { ctx.shadowColor = "rgba(160,220,255,.9)"; ctx.shadowBlur = r * 0.3; }
+        ctx.beginPath();
         for (let k = 0; k <= 6; k++) {
           const a = a0 + (len * k) / 6;
           const d = r * (1.02 + (k % 2 ? 0.12 : -0.04) * (0.6 + h(tick + k + i)));
-          pts.push([cx + Math.cos(a) * d, cy + Math.sin(a) * d]);
+          ctx.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
         }
-        /* El brillo, con el sprite ya pintado y una pasada ancha y suave:
-           el shadowBlur de antes salía caro en una tableta */
-        const mid = pts[3];
-        glow(ctx, mid[0], mid[1], 0, r * 0.55, "160,220,255", 0.35);
-        const path = () => { ctx.beginPath(); for (const [x, y] of pts) ctx.lineTo(x, y); };
-        ctx.strokeStyle = "rgba(160,220,255,.18)";
-        ctx.lineWidth = Math.max(3, r * 0.18);
-        path(); ctx.stroke();
-        ctx.strokeStyle = i % 2 ? "rgba(255,245,160,.95)" : "rgba(170,230,255,.95)";
-        ctx.lineWidth = Math.max(1.2, r * 0.05);
-        path(); ctx.stroke();
+        ctx.stroke();
       }
+      if (!lite) ctx.shadowBlur = 0;
     }
   },
 
@@ -408,15 +402,15 @@ const AURAS = {
 
   concentrado: {
     back: (ctx, cx, cy, r, t) => glow(ctx, cx, cy, r * 0.9, r * 1.4, "110,140,255", 0.22 + 0.06 * Math.sin(t / 600)),
-    front: (ctx, cx, cy, r, t) => {
-      /* Runas que giran despacio, con su brillo de sprite ya pintado */
+    front: (ctx, cx, cy, r, t, lite) => {
+      /* Runas que giran despacio */
       for (let i = 0; i < 6; i++) {
         const a = t / 2200 + i * TAU / 6;
         const x = cx + Math.cos(a) * r * 1.2, y = cy + Math.sin(a) * r * 1.2;
-        glow(ctx, x, y, 0, r * 0.3, "120,150,255", 0.45);
         ctx.save();
         ctx.translate(x, y); ctx.rotate(a);
         ctx.strokeStyle = "rgba(160,180,255,.9)"; ctx.lineWidth = Math.max(1, r * 0.035);
+        if (!lite) { ctx.shadowColor = "rgba(120,150,255,.9)"; ctx.shadowBlur = r * 0.2; }
         const s = r * 0.09;
         ctx.beginPath();
         if (i % 3 === 0) { ctx.moveTo(-s, s); ctx.lineTo(0, -s); ctx.lineTo(s, s); }
@@ -442,9 +436,9 @@ export function auraBack(ctx, conds, cx, cy, r, t) {
   return true;
 }
 /* Lo que va por encima. Devuelve si ha pintado algo que se mueve. */
-export function auraFront(ctx, conds, cx, cy, r, t) {
+export function auraFront(ctx, conds, cx, cy, r, t, lite = false) {
   const list = shown(conds);
   if (!list.length) return false;
-  for (const id of list) { ctx.save(); AURAS[id].front(ctx, cx, cy, r, t); ctx.restore(); }
+  for (const id of list) { ctx.save(); AURAS[id].front(ctx, cx, cy, r, t, lite); ctx.restore(); }
   return true;
 }
