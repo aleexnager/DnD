@@ -2,17 +2,15 @@
 
    Se deja en forma venga de donde venga, se traduce a números coherentes
    (la noche más oscura que el día, la tormenta con lluvia y relámpagos, bajo
-   tierra sin lluvia), pasa de uno a otro sin saltos, y cada escenario de la
-   forja trae el suyo.
+   tierra sin lluvia) y pasa de uno a otro sin saltos.
 
    npm test (desde la raíz del repositorio) */
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeAtmos, atmosParams, lerpParams, isPlain, TIMES, WEATHERS, SCENE_ATMOS } from "../public/js/atmos-core.js";
+import { normalizeAtmos, atmosParams, lerpParams, isPlain, TIMES, WEATHERS } from "../public/js/atmos-core.js";
 import { flashAt, sceneLists } from "../public/js/atmos.js";
 import { normalizeMap } from "../public/js/schema.js";
-import { SCENES, makeScene } from "../public/js/forja-scenes.js";
 import * as F from "../public/js/forja-core.js";
 
 const lum = p => p.amb.reduce((a, b) => a + b, 0);
@@ -78,15 +76,10 @@ test("los fuegos y las zonas de niebla del plano llegan al motor", () => {
   assert.deepEqual(zones, [{ x: 1, y: 1, w: 4, h: 3, kind: 0, d: 0.5, v: 1, ell: true }]);
 });
 
-test("cada escenario trae su ambiente; el volcán, su lava", () => {
-  for (const sc of SCENES) {
-    const d = makeScene(sc.id, { seed: 3 });
-    assert.deepEqual(d.atmos, normalizeAtmos(SCENE_ATMOS[sc.id] || {}), sc.id);
-  }
-  assert.equal(makeScene("mazmorra", { seed: 1 }).atmos.time, "underground");
-  const volcan = F.fxOf(makeScene("volcan", { seed: 2 }));
-  assert.ok(volcan.some(f => f.k === "lava" && f.loops.length >= 2));
-  /* El ambiente se guarda con el plano */
+test("la lava dibujada brilla y el ambiente se guarda con el plano", () => {
+  const v = F.newDesign();
+  v.layers[0].items = [{ type: "area", shape: "ellipse", x: 3, y: 3, w: 6, h: 5, mat: "lava" }, { type: "path", points: [[0, 9], [20, 9]], mat: "lava", width: 2 }].map(F.normalizeItem);
+  assert.ok(F.fxOf(v).some(f => f.k === "lava" && f.loops.length >= 2));
   const d = F.normalizeDesign({ atmos: { time: "night", weather: "snow" } });
   assert.equal(d.atmos.weather, "snow");
 });

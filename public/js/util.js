@@ -348,13 +348,31 @@ export function shrinkImage(file, maxSide) {
    («bestiario/goblin-head.svg») y se piden tal cual. */
 const localImages = new Map();
 export const registerLocalImage = (id, url) => localImages.set(id, url);
-const IMG_REF = /^[A-Za-z0-9_%][A-Za-z0-9_./%~-]{0,159}$/;
+/* La misma regla que safeRef en schema.js: codificar por segmentos sin tocar
+   los %XX que ya vengan, y ningún segmento de puntos, codificado o no. */
+const MAX_REF = 1100;
+const safeImgRef = v => {
+  const s = String(v ?? "");
+  if (!s || s.length > MAX_REF || /["<>`\\:\u0000-\u001f\u007f]/.test(s)) return "";
+  const out = [];
+  for (const seg of s.split("/")) {
+    if (!seg || /^(?:\.|%2e){1,2}$/i.test(seg)) return "";
+    try {
+      out.push(seg.split(/(%[0-9A-Fa-f]{2})/g).map(part =>
+        /^%[0-9A-Fa-f]{2}$/.test(part) ? part
+          : encodeURIComponent(part).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+      ).join(""));
+    } catch { return ""; }
+  }
+  const ref = out.join("/");
+  return ref.length <= MAX_REF ? ref : "";
+};
 export const imgURL = id => {
   if (!id) return "";
   const local = localImages.get(id);
   if (local) return local;
-  const ref = String(id);
-  if (!IMG_REF.test(ref) || ref.split("/").includes("..")) return "";
+  const ref = safeImgRef(id);
+  if (!ref) return "";
   return ref.includes("/") ? altImage(ref) : "img/" + ref;
 };
 

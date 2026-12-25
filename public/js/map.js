@@ -8,8 +8,9 @@
 import { cellKey, edgeKey, clamp, footprint, conditionName } from "./schema.js";
 import { visibleCells, reachableCells, shapeCells, shapeOutline, gridDistance, occupied, fits, nextRoomId } from "./los.js";
 import { initials, imgURL, pct, hpTone, reducedMotion } from "./util.js";
-import { drawFx, drawCellMist } from "./mapfx.js";
+import { drawFx, drawCellMist, splitFx, STILL_FX } from "./mapfx.js";
 import { getAtmos } from "./atmos.js";
+import { getMotion } from "./mapmotion.js";
 import { isPlain, atmosParams } from "./atmos-core.js";
 import { drawGlyph } from "./icons.js";
 import { translateLine } from "./i18n.js";
@@ -353,8 +354,8 @@ export class MapView {
   noticeCombat(t) {
     const log = this.data.log;
     if (!log) return;
-    const fresh = this._told ? log.filter(e => e.fx && !this._told.has(e.id)) : [];
-    this._told = new Set(log.filter(e => e.fx).map(e => e.id));
+    const fresh = this._told ? log.filter(e => e && e.fx && !this._told.has(e.id)) : [];
+    this._told = new Set(log.filter(e => e && e.fx).map(e => e.id));
     const map = this.data.map;
     if (!map || this.still()) { this._runs = []; return; }
     const spot = id => { const c = (this.data.chars || []).find(x => x.id === id); if (!c || c.mapId !== map.id || c.mx === null || c.mx === undefined) return null; const n = footprint(c) / 2; return { x: c.mx + n, y: c.my + n }; };
@@ -1357,29 +1358,30 @@ export class MapView {
     /* Las auras de los estados siguen el mismo interruptor que el plano */
     this._fxNow = fxOn;
     let animating = false;
-    const hasFx = !!(map.fx && map.fx.length), plain = isPlain(map.atmos);
+    const { fx, motion } = splitFx(map.fx), hasFx = fx.length > 0, plain = isPlain(map.atmos);
+    if (motion && fxOn && !fast && this.paintMotion(ctx, g, map, motion, now)) animating = true;
     const A = hasFx || !plain ? getAtmos("map") : null;
     if (A) {
       /* El ambiente con la tarjeta gráfica: agua, luz, lluvia, niebla... */
-      A.setScene(map.fx || [], map.cols, map.rows);
+      A.setScene(fx, map.cols, map.rows);
       A.setAtmos(map.atmos);
       A.lite = this.lite; A.rush = fast;
       const lights = this.tokenLights(chars, map, !dm ? this.visSet(map) : null);
       /* Solo se repinta sin parar si algo se mueve: agua, fuego, una antorcha
          o un tiempo que cae o avanza. Una noche despejada sin luces, no. */
       const weather = map.atmos && map.atmos.weather;
-      const live = fxOn && (hasFx || lights.length > 0 || (weather && weather !== "clear" && weather !== "cloudy"));
+      const live = fxOn && ((hasFx && fx.some(f => !STILL_FX.has(f.k))) || lights.length > 0 || (weather && weather !== "clear" && weather !== "cloudy"));
       if (!live && this._frozen === undefined) this._frozen = now;
       if (live) this._frozen = undefined;
       A.render(ctx, { x: X(0), y: Y(0), cell: g.cell, cols: map.cols, rows: map.rows, vw: g.W, vh: g.H, dpr: g.dpr, minLight: dm && !preview ? 0.45 : 0 },
         live ? now : this._frozen, lights);
-      animating = live || A.moving;
+      animating = animating || live || A.moving;
     } else {
       if (fxOn && hasFx) {
         ctx.save();
         ctx.beginPath(); ctx.rect(X(0), Y(0), map.cols * g.cell, map.rows * g.cell); ctx.clip();
         ctx.translate(X(0), Y(0)); ctx.scale(g.cell, g.cell);
-        drawFx(ctx, map.fx, now, g.cell);
+        drawFx(ctx, fx, now, g.cell);
         ctx.restore();
         animating = true;
       }
@@ -1785,9 +1787,22 @@ export class MapView {
     if (this._lag < 1.7 || now - (this._cutAt || 0) < 900) return;
     this._cutAt = now;
     this._lag = 1.2;
-    const map = this.data.map, A = map && ((map.fx && map.fx.length) || !isPlain(map.atmos)) ? getAtmos("map") : null;
-    if (A && A.ease()) return;
-    if (this._dprCap > 1.25) this._dprCap = Math.max(1.25, Math.min(this._dprCap, window.devicePixelRatio || 1) * 0.82);
+    const map = this.data.map, { fx, motion } = splitFx(map && map.fx), A = map && (fx.length || !isPlain(map.atmos)) ? getAtmos("map") : null, M = motion ? getMotion("map") : null;
+    if ((M && M.ease()) || (A && A.ease())) return;
+    if (Math.min(this._dprCap, window.devicePixelRatio || 1) > 1.25) this._dprCap = Math.max(1.25, Math.min(this._dprCap, window.devicePixelRatio || 1) * 0.82);
+    else if (M) M.ease(true);
+  }
+
+  /* El agua, el follaje y la lava de la foto, en movimiento (mapmotion.js) */
+  paintMotion(ctx, g, map, motion, now) {
+    const M = getMotion("map"), img = image(map.imageId);
+    if (!M || !img || !img.complete || !img.naturalWidth || !M.loadMask(motion.m, () => this.redraw())) return false;
+    const ig = map.imgGrid, W = img.naturalWidth, H = img.naturalHeight;
+    M.setImage(map.imageId, img, W, H);
+    if (!M.live) return false;
+    M.render(ctx, { x: g.originX, y: g.originY, cell: g.cell, cols: map.cols, rows: map.rows, vw: g.W, vh: g.H, dpr: g.dpr, maxPixels: this.lite ? 0.8e6 : 2.4e6,
+      ...(ig ? { off: [ig.x / W, ig.y / H], scale: [ig.w / W, ig.h / H] } : {}), wind: map.atmos ? map.atmos.wind : 30 }, now);
+    return true;
   }
 
   /* El plano entero, encogido a un tamaño cómodo: de aquí se copia mientras el

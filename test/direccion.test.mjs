@@ -42,6 +42,18 @@ test("se guarda aparte y se puede cambiar la dirección sin volver a pegar la cl
   assert.equal(readFixed(datos), null);
 });
 
+test("pedir una carpeta como si fuera una imagen no tumba el servidor", async () => {
+  const PORT = 24500 + Math.floor(Math.random() * 1500), base = "http://127.0.0.1:" + PORT;
+  const h = spawn(process.execPath, [path.join(ROOT, "server.js"), "--port", String(PORT), "--data", path.join(tmp, "img"), "--sin-novedades"], { stdio: "ignore", env: { ...process.env, MESA_RELEVO: "", MESA_APP: "", MESA_ID: "" } });
+  try {
+    for (let i = 0; i < 100 && !(await fetch(base + "/api/hello").catch(() => null)); i++) await wait(80);
+    for (const ruta of ["/img/", "/img/."]) assert.equal((await fetch(base + ruta)).status, 404, ruta);
+    assert.equal((await fetch(base + "/api/hello")).status, 200);
+  } finally {
+    h.kill();
+  }
+});
+
 test("cada fallo tiene su explicación", async () => {
   assert.equal(verdictOf({ status: 200, id: "yo" }, "yo"), "lista");
   assert.equal(verdictOf({ status: 200, id: "otro" }, "yo"), "otra");

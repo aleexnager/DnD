@@ -47,13 +47,14 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
   /* Quien manda un susurro se reconoce por su sesión o por su personaje,
      nunca por el nombre: dos «Ana» en días distintos no comparten secretos. */
   function canRead(client, e) {
+    if (!e || typeof e !== "object") return false;
     if (client.role === "dm") return true;
     if (e.private) {
       if (client.role === "screen") return false;
       if (e.byClient) { if (e.byClient === client.id) return true; }
       else if (e.actor === client.name) return true;          // entradas de antes de este cambio
       if (client.charId && e.from && e.from === client.charId) return true;
-      return !!client.charId && (e.to || []).includes(client.charId);
+      return !!client.charId && (Array.isArray(e.to) ? e.to : []).includes(client.charId);
     }
     return !e.secret;
   }
@@ -454,7 +455,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
     let res;
     try { res = fn(); } finally {
       const fresh = doc.log.slice(before);
-      fresh.forEach(e => { e.by = client.role; });
+      fresh.forEach(e => { e.by = client.role; e.byClient = client.id; });
       const head = fresh.find(e => e.kind === "attack") || fresh[0];
       if (!res && head && rollBag.length) head.dice = rollBag.slice(0, 30);
       rollBag = null;
@@ -1308,8 +1309,18 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         break;
       }
       case "log.add": {
-        const entry = { ...op.entry, id: rid(6), ts: Date.now(), actor: client.name, by: client.role };
-        if ("dice" in entry) entry.dice = cleanDice(entry.dice);
+        /* Solo los campos que pinta la mesa: lo demás que mande un aparato
+           (un total como texto, fx, destinatarios...) no se guarda. */
+        const raw = op.entry && typeof op.entry === "object" && !Array.isArray(op.entry) ? op.entry : {};
+        const text = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
+        const entry = raw.kind === "roll"
+          ? { kind: "roll", label: text(raw.label, 200), formula: text(raw.formula, 200),
+              mode: ["adv", "dis"].includes(raw.mode) ? raw.mode : "normal",
+              total: Number.isFinite(Number(raw.total)) ? Math.trunc(Number(raw.total)) : 0,
+              detail: text(raw.detail, 1000), crit: !!raw.crit, fumble: !!raw.fumble,
+              secret: !!raw.secret, dice: cleanDice(raw.dice) }
+          : { kind: "event", text: text(raw.text, 1000), secret: !!raw.secret };
+        Object.assign(entry, { id: rid(6), ts: Date.now(), actor: client.name, by: client.role, byClient: client.id });
         /* Un jugador no tira en secreto para nadie: lo que tira «al DM» lo
            ven el DM y él, como un susurro */
         if (!dm && entry.secret && entry.kind === "roll" && client.role === "player") {
@@ -1365,7 +1376,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
           if (!c) continue;
           const x = coord(mv.x), y = coord(mv.y);
           if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-          const mp = doc.maps.find(x => x.id === (mv.mapId || c.mapId || doc.session.activeMapId));
+          const mp = doc.maps.find(m => m.id === (mv.mapId || c.mapId || doc.session.activeMapId));
           if (mp && fits(mp, doc.chars, c, x, y)) continue;   // el que no cabe se queda donde está
           c.mapId = mp ? mp.id : (mv.mapId || c.mapId);
           c.mx = x; c.my = y;
