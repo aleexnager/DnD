@@ -146,7 +146,7 @@ class Motion {
     if (w < 2 || h < 2) return;
     const s = Math.min(dpr, Math.sqrt(Math.min(maxPixels, this.maxPixels) / (w * h))), rw = Math.max(2, Math.round(w * s)), rh = Math.max(2, Math.round(h * s)), gl = this.gl, u = this.u, cv = this.canvas;
     const now = performance.now();
-    const view = `${rw}|${rh}|${x0 - x}|${y0 - y}|${cell}|${this._img}|${this._maskSeq || 0}|${wind}`;
+    const view = `${rw}|${rh}|${x0 - x}|${y0 - y}|${cell}|${off[0]}|${off[1]}|${scale[0]}|${scale[1]}|${this._img}|${this._maskSeq || 0}|${wind}`;
     const blit = () => {
       ctx.save(); ctx.imageSmoothingEnabled = true;
       ctx.drawImage(cv, 0, cv.height - rh, rw, rh, x0, y0, w, h);
