@@ -9,7 +9,7 @@ import { ABILITIES, SKILLS, modOf, acOf, acParts, initBonus } from "./schema.js"
 import { store, onState, onStatus, onPresence, op, patchChar, leave, aimAt } from "./net.js";
 import { feetApart } from "./los.js";
 import { condPill } from "./chips.js";
-import { dicePanel, renderLog, throwDice, tellTable } from "./dice-panel.js";
+import { dicePanel, renderLog, throwDice, tellTable, wantsPlayerDice3D } from "./dice-panel.js";
 import { openAttacks, areaAttacks, slotsLeft, shapeLabel } from "./attacks.js";
 import { openCharEditor, openConditions, openTempAC, acShield } from "./char-editor.js";
 import { openBuilder } from "./creador.js";
@@ -24,6 +24,7 @@ import { tourButton, inviteTour } from "./tour.js";
 import { styleOf, styleLabel, fxHTML, sigilHTML, ensureStyles } from "./estilos.js";
 import { currentLang } from "./i18n.js";
 import { watchCombat, watchKnockouts, watchLevels, yourTurn, edgeFlash } from "./efectos.js";
+import { startDice3D } from "./dice3d.js";
 
 let tab = "ficha";
 let lastArea = null;      // la última área de conjuro colocada en el mapa
@@ -109,6 +110,7 @@ const doc = () => store.doc;
 const me = () => doc().chars.find(c => c.id === store.session.charId) || null;
 
 export function mountPlayer(root) {
+  startDice3D({ role: "player", enabled: wantsPlayerDice3D });
   ensureStyles();
   root.innerHTML = `
     <div class="shell">
