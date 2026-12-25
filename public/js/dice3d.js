@@ -13,7 +13,7 @@
    (public/vendor/three, MIT), que solo se carga la primera vez. */
 
 import { store, onState } from "./net.js";
-import { shapeOf, simulate, labelsFor, expand, shouldShowRoll, norm, dot, sub, cross } from "./dice3d-core.js";
+import { shapeOf, simulate, labelsFor, expand, shouldShowRoll, norm, dot, sub, cross, DICE_QUALITY, dicePacer } from "./dice3d-core.js";
 import { burstFrom, edgeFlash } from "./efectos.js";
 import { overlayHost } from "./util.js";
 import { setRoller, diceDown } from "./combatefx.js";
@@ -140,9 +140,8 @@ async function stage() {
   label.className = "dice3d-result";
   label.setAttribute("role", "status");
   overlayHost().append(canvas, label);
-  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touch ? 1.5 : 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, DICE_QUALITY[0].ratio));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -154,7 +153,7 @@ async function stage() {
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.position.set(-8, 30, 12);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(touch ? 512 : 1024, touch ? 512 : 1024);
+  sun.shadow.mapSize.set(DICE_QUALITY[0].shadow, DICE_QUALITY[0].shadow);
   Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 80 });
   sc.add(sun);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.38 }));
@@ -171,6 +170,21 @@ async function stage() {
   };
   addEventListener("resize", resize);
   resize();
+  /* Solo se afloja si el aparato no llega (ver dicePacer): una tableta
+     potente se queda con la calidad de siempre, y la que no llega baja un
+     paso cada vez y se queda ahí para las siguientes tiradas. */
+  let quality = 0;
+  const pacer = dicePacer();
+  const ease = () => {
+    if (quality >= DICE_QUALITY.length - 1) return;
+    const q = DICE_QUALITY[++quality];
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.ratio));
+    if (sun.shadow.mapSize.x !== q.shadow) {
+      sun.shadow.mapSize.set(q.shadow, q.shadow);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+    resize();
+  };
   /* Lo que se ve del suelo a la altura de los dados, para poner las paredes */
   const bounds = () => {
     const vFov = camera.fov * Math.PI / 180, dist = camera.position.length();
@@ -181,6 +195,7 @@ async function stage() {
   };
   return (scene = {
     renderer, sc, camera, canvas, label, bounds,
+    pace: (now, dt) => { if (pacer(now, dt)) ease(); },
     setCompact(value) {
       compact = !!value;
       /* En móvil el rincón es pequeño: se acerca la cámara para que los números se lean bien */
@@ -247,12 +262,16 @@ async function play(entry, compact = false) {
   /* Reproducir lo grabado; con «reducir movimiento», solo el final */
   const frames = quick ? [last] : sim.frames;
   const t0 = performance.now(), fps = 60;
+  let lastTick = null;
   await new Promise(done => {
     /* Si la pestaña se esconde a mitad, se acaba sin esperar */
     const bail = () => { if (document.hidden) { document.removeEventListener("visibilitychange", bail); done(); } };
     document.addEventListener("visibilitychange", bail);
     const tick = now => {
       if (document.hidden) return;
+      /* Los primeros fotogramas compilan y suben texturas: no cuentan */
+      if (lastTick !== null && now - t0 > 400) st.pace(now, now - lastTick);
+      lastTick = now;
       /* El reloj de requestAnimationFrame puede ir un pelo por detrás de t0 */
       const k = Math.max(0, Math.min(frames.length - 1, Math.floor((now - t0) / 1000 * fps)));
       frames[k].forEach((s, i) => { meshes[i].position.set(...s.p); meshes[i].quaternion.set(...s.q); });
