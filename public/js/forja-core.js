@@ -251,6 +251,12 @@ function segDist(px, py, a, b) {
   const t = L ? clampN(((px - a[0]) * dx + (py - a[1]) * dy) / L, 0, 1) : 0;
   return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy);
 }
+function segDist2(px, py, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+  const t = L ? clampN(((px - a[0]) * dx + (py - a[1]) * dy) / L, 0, 1) : 0;
+  const ex = px - a[0] - t * dx, ey = py - a[1] - t * dy;
+  return ex * ex + ey * ey;
+}
 export function insidePoly(poly, x, y) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -281,15 +287,16 @@ function sdf(it, x, y) {
       const poly = polyOf(it);
       if (poly.length < 3) return 1;
       let d = Infinity;
-      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) d = Math.min(d, segDist(x, y, poly[j], poly[i]));
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) d = Math.min(d, segDist2(x, y, poly[j], poly[i]));
+      d = Math.sqrt(d);
       return insidePoly(poly, x, y) ? -d : d;
     }
     case "cave": {
       const p = it.points;
       if (!p.length) return 1;
-      let d = p.length === 1 ? Math.hypot(x - p[0][0], y - p[0][1]) : Infinity;
-      for (let i = 1; i < p.length; i++) d = Math.min(d, segDist(x, y, p[i - 1], p[i]));
-      return d - it.radius;
+      let d = p.length === 1 ? (x - p[0][0]) ** 2 + (y - p[0][1]) ** 2 : Infinity;
+      for (let i = 1; i < p.length; i++) d = Math.min(d, segDist2(x, y, p[i - 1], p[i]));
+      return Math.sqrt(d) - it.radius;
     }
   }
   return 1;
@@ -305,14 +312,15 @@ export function boundsOf(it) {
     const p = it.type === "floor" || it.type === "water" || it.type === "area" ? (it.shape === "cave" ? it.points : polyOf(it)) : it.points;
     if (!p.length) return { x: 0, y: 0, w: 0, h: 0 };
     const pad = (it.shape === "cave" ? it.radius : 0) + (it.rough || 0) * 0.6 + (it.width || 0) / 2;
-    const xs = p.map(q => q[0]), ys = p.map(q => q[1]);
-    return { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + 2 * pad, h: Math.max(...ys) - Math.min(...ys) + 2 * pad };
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const q of p) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
+    return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
   }
   if (it.shape === "cells") {
     if (!it.cells.length) return { x: 0, y: 0, w: 0, h: 0 };
-    const c = it.cells.map(k => k.split(",").map(Number));
-    const xs = c.map(q => q[0]), ys = c.map(q => q[1]);
-    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs) + 1, h: Math.max(...ys) - Math.min(...ys) + 1 };
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const k of it.cells) { const c = k.indexOf(","), x = +k.slice(0, c), y = +k.slice(c + 1); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
   }
   const pad = (it.rough || 0) * 0.6;
   return { x: it.x - pad, y: it.y - pad, w: it.w + 2 * pad, h: it.h + 2 * pad };
@@ -325,10 +333,118 @@ export function insideItem(it, x, y) {
   if (!it.rough && it.shape === "poly") { const p = polyOf(it); return p.length > 2 && insidePoly(p, x, y); }
   const d = sdf(it, x, y);
   if (!it.rough) return d <= 0;
-  return d <= it.rough * 0.45 * fbm(x * 1.1, y * 1.1, it.seed);
+  const t = it.rough * 0.45;
+  if (d <= -t) return true;
+  if (d > t) return false;
+  return d <= t * fbm(x * 1.1, y * 1.1, it.seed);
 }
 
 /* ---------- Rasterizar: qué es suelo y qué es agua ---------- */
+/* Segmentos cercanos a cada casilla, para no medir contra todos en cada
+   punto de muestreo. Solo entran los que pueden quedar a `reach` o menos. */
+function segmentGrid(points, closed, reach) {
+  const grid = new Map(), n = points.length, m = closed ? n : n - 1;
+  for (let k = 0; k < m; k++) {
+    const a = points[k], b = points[(k + 1) % n];
+    const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5));
+    for (let q = 0; q < steps; q++) {
+      const x0 = a[0] + (b[0] - a[0]) * q / steps, y0 = a[1] + (b[1] - a[1]) * q / steps;
+      const x1 = a[0] + (b[0] - a[0]) * (q + 1) / steps, y1 = a[1] + (b[1] - a[1]) * (q + 1) / steps;
+      for (let gy = Math.floor(Math.min(y0, y1) - reach); gy <= Math.floor(Math.max(y0, y1) + reach); gy++)
+        for (let gx = Math.floor(Math.min(x0, x1) - reach); gx <= Math.floor(Math.max(x0, x1) + reach); gx++) {
+          const key = gx + "," + gy;
+          let list = grid.get(key);
+          if (!list) grid.set(key, list = []);
+          if (list[list.length - 1] !== k) list.push(k);
+        }
+    }
+  }
+  return grid;
+}
+function nearDist2(grid, points, closed, x, y) {
+  const list = grid.get(Math.floor(x) + "," + Math.floor(y));
+  if (!list) return Infinity;
+  let d = Infinity;
+  for (const k of list) d = Math.min(d, segDist2(x, y, points[k], points[(k + 1) % points.length]));
+  return d;
+}
+
+/* Pinta una pieza en una máscara que puede ser un recorte del plano:
+   (ox, oy) es la esquina del recorte en puntos de muestreo. */
+function paintItem(mask, W, H, ox, oy, cols, rows, it, v) {
+  if (it.shape === "cells") {
+    for (const k of it.cells) {
+      const c = k.indexOf(","), cx = +k.slice(0, c), cy = +k.slice(c + 1);
+      if (cx < 0 || cy < 0 || cx >= cols || cy >= rows) continue;
+      const i0 = Math.max(ox, cx * SUB), i1 = Math.min(ox + W, cx * SUB + SUB);
+      for (let j = Math.max(oy, cy * SUB); j < Math.min(oy + H, cy * SUB + SUB); j++)
+        if (i1 > i0) mask.fill(v, (j - oy) * W + i0 - ox, (j - oy) * W + i1 - ox);
+    }
+    return;
+  }
+  const b = boundsOf(it);
+  const i0 = Math.max(ox, 0, Math.floor(b.x * SUB)), i1 = Math.min(ox + W - 1, cols * SUB - 1, Math.ceil((b.x + b.w) * SUB));
+  const j0 = Math.max(oy, 0, Math.floor(b.y * SUB)), j1 = Math.min(oy + H - 1, rows * SUB - 1, Math.ceil((b.y + b.h) * SUB));
+  if (i1 < i0 || j1 < j0) return;
+  const t = (it.rough || 0) * 0.45;
+
+  if (it.shape === "poly") {
+    const poly = polyOf(it);
+    if (poly.length < 3) return;
+    const grid = t ? segmentGrid(poly, true, t) : null;
+    const xs = [];
+    for (let j = j0; j <= j1; j++) {
+      const y = (j + 0.5) / SUB;
+      xs.length = 0;
+      for (let i = 0, k = poly.length - 1; i < poly.length; k = i++) {
+        const xi = poly[i][0], yi = poly[i][1], xk = poly[k][0], yk = poly[k][1];
+        if ((yi > y) !== (yk > y)) xs.push(((xk - xi) * (y - yi)) / (yk - yi) + xi);
+      }
+      xs.sort((a, c) => a - c);
+      const row = (j - oy) * W - ox;
+      if (!t) {
+        for (let q = 0; q + 1 < xs.length; q += 2) {
+          const a = Math.max(i0, Math.ceil(xs[q] * SUB - 0.5)), c = Math.min(i1, Math.ceil(xs[q + 1] * SUB - 0.5) - 1);
+          if (c >= a) mask.fill(v, row + a, row + c + 1);
+        }
+        continue;
+      }
+      let span = 0;
+      for (let i = i0; i <= i1; i++) {
+        const x = (i + 0.5) / SUB;
+        while (span + 1 < xs.length && x >= xs[span + 1]) span += 2;
+        const inside = span + 1 < xs.length && x >= xs[span] && x < xs[span + 1];
+        const d2 = nearDist2(grid, poly, true, x, y);
+        if (d2 > t * t) { if (inside) mask[row + i] = v; continue; }
+        const d = inside ? -Math.sqrt(d2) : Math.sqrt(d2);
+        if (d <= t * fbm(x * 1.1, y * 1.1, it.seed)) mask[row + i] = v;
+      }
+    }
+    return;
+  }
+
+  if (it.shape === "cave" && it.points.length > 1) {
+    const reach = it.radius + t, grid = segmentGrid(it.points, false, reach);
+    for (let j = j0; j <= j1; j++) {
+      const y = (j + 0.5) / SUB, row = (j - oy) * W - ox;
+      for (let i = i0; i <= i1; i++) {
+        const x = (i + 0.5) / SUB;
+        const d2 = nearDist2(grid, it.points, false, x, y);
+        if (d2 === Infinity) continue;
+        const d = Math.sqrt(d2) - it.radius;
+        if (!t ? d <= 0 : d <= -t || (d <= t && d <= t * fbm(x * 1.1, y * 1.1, it.seed))) mask[row + i] = v;
+      }
+    }
+    return;
+  }
+
+  for (let j = j0; j <= j1; j++) {
+    const y = (j + 0.5) / SUB, row = (j - oy) * W - ox;
+    for (let i = i0; i <= i1; i++)
+      if (insideItem(it, (i + 0.5) / SUB, y)) mask[row + i] = v;
+  }
+}
+
 export function rasterize(design) {
   const W = design.cols * SUB, H = design.rows * SUB;
   const floor = new Uint8Array(W * H), water = new Uint8Array(W * H), land = new Uint8Array(W * H);
@@ -337,38 +453,28 @@ export function rasterize(design) {
     for (const it of layer.items) {
       if (it.type !== "floor" && it.type !== "water" && it.type !== "area") continue;
       const mask = it.type === "floor" ? floor : it.type === "water" ? water : land;
-      const v = it.op === "cut" ? 0 : 1;
-      if (it.shape === "cells") {
-        for (const k of it.cells) {
-          const [cx, cy] = k.split(",").map(Number);
-          if (cx < 0 || cy < 0 || cx >= design.cols || cy >= design.rows) continue;
-          for (let j = 0; j < SUB; j++) mask.fill(v, (cy * SUB + j) * W + cx * SUB, (cy * SUB + j) * W + cx * SUB + SUB);
-        }
-        continue;
-      }
-      const b = boundsOf(it);
-      const i0 = Math.max(0, Math.floor(b.x * SUB)), i1 = Math.min(W - 1, Math.ceil((b.x + b.w) * SUB));
-      const j0 = Math.max(0, Math.floor(b.y * SUB)), j1 = Math.min(H - 1, Math.ceil((b.y + b.h) * SUB));
-      for (let j = j0; j <= j1; j++) {
-        const y = (j + 0.5) / SUB;
-        for (let i = i0; i <= i1; i++) {
-          if (insideItem(it, (i + 0.5) / SUB, y)) mask[j * W + i] = v;
-        }
-      }
+      paintItem(mask, W, H, 0, 0, design.cols, design.rows, it, it.op === "cut" ? 0 : 1);
     }
   }
   return { W, H, floor, water, land };
 }
 
 /* Los contornos de una sola pieza (con su rugosidad), para pintarla con su
-   material. Se guardan mientras la pieza no cambie. */
+   material. Se guardan mientras la pieza no cambie, y solo se rasteriza
+   el recorte que ocupa la pieza, no el plano entero. */
 const loopsCache = new WeakMap();
 export function itemLoops(it, cols, rows) {
   const hit = loopsCache.get(it);
   if (hit && hit.cols === cols && hit.rows === rows) return hit.loops;
-  const one = { cols, rows, layers: [{ visible: true, items: [{ ...it, type: "floor", op: "add" }] }] };
-  const r = rasterize(one);
-  const loops = contours(r.floor, r.W, r.H).map(l => (it.rough || it.shape === "ellipse" || it.shape === "cave" ? softLoop(l, 0.14) : simplifyLoop(l, 0.03))).filter(l => l.length > 2);
+  const b = boundsOf(it);
+  const i0 = Math.max(0, Math.floor(b.x * SUB)), i1 = Math.min(cols * SUB - 1, Math.ceil((b.x + b.w) * SUB));
+  const j0 = Math.max(0, Math.floor(b.y * SUB)), j1 = Math.min(rows * SUB - 1, Math.ceil((b.y + b.h) * SUB));
+  let loops = [];
+  if (i1 >= i0 && j1 >= j0) {
+    const W = i1 - i0 + 1, H = j1 - j0 + 1, mask = new Uint8Array(W * H);
+    paintItem(mask, W, H, i0, j0, cols, rows, it, 1);
+    loops = contours(mask, W, H, i0, j0).map(l => (it.rough || it.shape === "ellipse" || it.shape === "cave" ? softLoop(l, 0.14) : simplifyLoop(l, 0.03))).filter(l => l.length > 2);
+  }
   loopsCache.set(it, { cols, rows, loops });
   return loops;
 }
@@ -376,28 +482,33 @@ export function itemLoops(it, cols, rows) {
 /* ---------- Contornos (marching squares) ----------
    Devuelve lazos cerrados en casillas. Cada tramo deja el dentro al mismo
    lado, así se encadenan sin ambigüedad. */
-const EDGE = { T: [0.5, 0], R: [1, 0.5], B: [0.5, 1], L: [0, 0.5] };
+/* Tramos por caso, en medios puntos: T(1,0) R(2,1) B(1,2) L(0,1), y la
+   esquina llena que queda a un lado: a(0,0) b(2,0) c(2,2) d(0,2) */
 const CASES = {
-  1: [["L", "B", "d"]], 2: [["B", "R", "c"]], 3: [["L", "R", "d"]], 4: [["T", "R", "b"]],
-  5: [["T", "R", "b"], ["B", "L", "d"]], 6: [["T", "B", "b"]], 7: [["L", "T", "b"]],
-  8: [["L", "T", "a"]], 9: [["T", "B", "a"]], 10: [["L", "T", "a"], ["B", "R", "c"]], 11: [["T", "R", "a"]],
-  12: [["L", "R", "a"]], 13: [["B", "R", "a"]], 14: [["L", "B", "a"]]
+  1: [[0, 1, 1, 2, 0, 2]], 2: [[1, 2, 2, 1, 2, 2]], 3: [[0, 1, 2, 1, 0, 2]], 4: [[1, 0, 2, 1, 2, 0]],
+  5: [[1, 0, 2, 1, 2, 0], [1, 2, 0, 1, 0, 2]], 6: [[1, 0, 1, 2, 2, 0]], 7: [[0, 1, 1, 0, 2, 0]],
+  8: [[0, 1, 1, 0, 0, 0]], 9: [[1, 0, 1, 2, 0, 0]], 10: [[0, 1, 1, 0, 0, 0], [1, 2, 2, 1, 2, 2]], 11: [[1, 0, 2, 1, 0, 0]],
+  12: [[0, 1, 2, 1, 0, 0]], 13: [[1, 2, 2, 1, 0, 0]], 14: [[0, 1, 1, 2, 2, 0]]
 };
-const CORNER = { a: [0, 0], b: [1, 0], c: [1, 1], d: [0, 1] };
-export function contours(mask, W, H) {
-  const at = (i, j) => (i < 0 || j < 0 || i >= W || j >= H ? 0 : mask[j * W + i]);
-  const next = new Map();       // inicio -> tramo
-  const key = (x, y) => Math.round(x * 2) + "," + Math.round(y * 2);
+export function contours(mask, W, H, ox = 0, oy = 0) {
+  const next = new Map();       // inicio -> tramo, en medios puntos
+  const stride = 2 * (H + oy) + 3;
+  const key = (x, y) => x * stride + y;
   for (let j = -1; j < H; j++) {
+    const rowA = j >= 0 ? j * W : -1, rowB = j + 1 < H ? (j + 1) * W : -1;
     for (let i = -1; i < W; i++) {
-      const idx = at(i, j) * 8 + at(i + 1, j) * 4 + at(i + 1, j + 1) * 2 + at(i, j + 1);
-      const segs = CASES[idx];
+      const a = rowA >= 0 && i >= 0 ? mask[rowA + i] : 0;
+      const b = rowA >= 0 && i + 1 < W ? mask[rowA + i + 1] : 0;
+      const c = rowB >= 0 && i + 1 < W ? mask[rowB + i + 1] : 0;
+      const d = rowB >= 0 && i >= 0 ? mask[rowB + i] : 0;
+      const segs = CASES[a * 8 + b * 4 + c * 2 + d];
       if (!segs) continue;
-      for (const [e1, e2, corner] of segs) {
-        let A = [i + EDGE[e1][0], j + EDGE[e1][1]], B = [i + EDGE[e2][0], j + EDGE[e2][1]];
-        const P = [i + CORNER[corner][0], j + CORNER[corner][1]];
-        if ((B[0] - A[0]) * (P[1] - A[1]) - (B[1] - A[1]) * (P[0] - A[0]) < 0) [A, B] = [B, A];
-        next.set(key(A[0], A[1]), { A, B });
+      const gx = 2 * (i + ox), gy = 2 * (j + oy);
+      for (const seg of segs) {
+        let ax = gx + seg[0], ay = gy + seg[1], bx = gx + seg[2], by = gy + seg[3];
+        const px = gx + seg[4], py = gy + seg[5];
+        if ((bx - ax) * (py - ay) - (by - ay) * (px - ax) < 0) { const tx = ax, ty = ay; ax = bx; ay = by; bx = tx; by = ty; }
+        next.set(key(ax, ay), [ax, ay, bx, by]);
       }
     }
   }
@@ -406,43 +517,58 @@ export function contours(mask, W, H) {
   for (const [k0, s0] of next) {
     if (used.has(k0)) continue;
     const loop = [];
-    let k = k0, s = s0;
-    while (s && !used.has(k)) {
+    let k = k0, seg = s0;
+    while (seg && !used.has(k)) {
       used.add(k);
-      loop.push(s.A);
-      k = key(s.B[0], s.B[1]);
-      s = next.get(k);
+      loop.push([(seg[0] / 2 + 0.5) / SUB, (seg[1] / 2 + 0.5) / SUB]);
+      k = key(seg[2], seg[3]);
+      seg = next.get(k);
     }
-    if (loop.length > 2) loops.push(loop.map(([x, y]) => [(x + 0.5) / SUB, (y + 0.5) / SUB]));
+    if (loop.length > 2) loops.push(loop);
   }
   return loops;
 }
 
-/* Ramer-Douglas-Peucker sobre un lazo cerrado */
+/* Ramer-Douglas-Peucker sobre un lazo cerrado, sin copiar trozos */
 function rdp(points, eps) {
-  if (points.length < 3) return points.slice();
-  let max = 0, idx = 0;
-  const a = points[0], b = points[points.length - 1];
-  for (let i = 1; i < points.length - 1; i++) {
-    const d = segDist(points[i][0], points[i][1], a, b);
-    if (d > max) { max = d; idx = i; }
+  const n = points.length;
+  if (n < 3) return points.slice();
+  const keep = new Uint8Array(n);
+  keep[0] = keep[n - 1] = 1;
+  const stack = [[0, n - 1]];
+  while (stack.length) {
+    const [lo, hi] = stack.pop();
+    if (hi - lo < 2) continue;
+    let max = 0, idx = 0;
+    for (let i = lo + 1; i < hi; i++) {
+      const d = segDist(points[i][0], points[i][1], points[lo], points[hi]);
+      if (d > max) { max = d; idx = i; }
+    }
+    if (max > eps) { keep[idx] = 1; stack.push([lo, idx], [idx, hi]); }
   }
-  if (max <= eps) return [a, b];
-  return [...rdp(points.slice(0, idx + 1), eps).slice(0, -1), ...rdp(points.slice(idx), eps)];
+  return points.filter((_, i) => keep[i]);
 }
+const far2 = l => {
+  let far = 0, fd = -1;
+  for (let i = 0; i < l.length; i++) {
+    const d = Math.hypot(l[i][0] - l[0][0], l[i][1] - l[0][1]);
+    if (d > fd) { fd = d; far = i; }
+  }
+  return far;
+};
 export function simplifyLoop(loop, eps = 0.06) {
   if (loop.length < 4) return loop.slice();
-  /* Se parte por el punto más lejano del primero, para no perder esquinas */
-  let far = 0, fd = -1;
-  for (let i = 0; i < loop.length; i++) { const d = Math.hypot(loop[i][0] - loop[0][0], loop[i][1] - loop[0][1]); if (d > fd) { fd = d; far = i; } }
-  const pass = (l, e) => { const A = rdp(l.slice(0, far2(l) + 1), e), B = rdp([...l.slice(far2(l)), l[0]], e); return [...A.slice(0, -1), ...B.slice(0, -1)]; };
+  const pass = (l, e) => {
+    const far = far2(l);
+    const A = rdp(l.slice(0, far + 1), e), B = rdp([...l.slice(far), l[0]], e);
+    return [...A.slice(0, -1), ...B.slice(0, -1)];
+  };
   /* Primero se juntan los puntos en línea, luego se cuadran las esquinas y
      solo después se simplifica de verdad: si no, la simplificación se come
      la esquina antes de poder cuadrarla */
   const fine = sharpen(pass(loop, 0.01));
   return (fine.length > 3 ? pass(fine, eps) : fine).map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
 }
-const far2 = l => { let far = 0, fd = -1; for (let i = 0; i < l.length; i++) { const d = Math.hypot(l[i][0] - l[0][0], l[i][1] - l[0][1]); if (d > fd) { fd = d; far = i; } } return far; };
 /* El muestreo deja las esquinas achaflanadas en un pelo (1/16 de casilla):
    un tramo tan corto se cambia por el cruce de los dos lados de al lado, y
    la esquina vuelve a ser una esquina. */
@@ -457,8 +583,8 @@ function sharpen(loop, tiny = 0.16) {
       const a = p[(i - 1 + n) % n], b = p[i], c = p[(i + 1) % n], d = p[(i + 2) % n];
       /* Solo en una esquina de verdad (los lados de al lado giran más de 60°):
          en un círculo los tramos cortos son la curva, y se quedan */
-      const u = [b[0] - a[0], b[1] - a[1]], v = [d[0] - c[0], d[1] - c[1]];
-      const cos = (u[0] * v[0] + u[1] * v[1]) / ((Math.hypot(...u) * Math.hypot(...v)) || 1);
+      const ux = b[0] - a[0], uy = b[1] - a[1], vx = d[0] - c[0], vy = d[1] - c[1];
+      const cos = (ux * vx + uy * vy) / ((Math.hypot(ux, uy) * Math.hypot(vx, vy)) || 1);
       if (Math.hypot(c[0] - b[0], c[1] - b[1]) < tiny && cos < 0.5 && !skip.has((i + 1) % n)) {
         const X = cross(a, b, c, d);
         if (X && Math.hypot(X[0] - b[0], X[1] - b[1]) < tiny * 1.5) { out.push(X); skip.add((i + 1) % n); continue; }
