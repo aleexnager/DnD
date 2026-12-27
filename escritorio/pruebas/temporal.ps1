@@ -54,14 +54,15 @@ foreach ($caso in @(@("cmd",("Jos" + [char]0xE9 + " P" + [char]0xE9 + "rez")),@(
   $casa = Join-Path $obra $caso[1]; New-Item -ItemType Directory -Force $casa | Out-Null
   $env:USERPROFILE = $casa; $env:MESA_PUERTO = "18590"; $env:MESA_PERFIL = "$obra\perfil"
   $t = Get-Date
-  if ($caso[0] -eq "cmd") { & "$obra\pegar.cmd" | select -Last 12 | % { "     $_" } } else { powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$obra\pegar.ps1" 2>&1 | select -Last 12 | % { "     $_" } }
+  if ($caso[0] -eq "cmd") { & "$obra\pegar.cmd" | select -Last 12 | % { "     $_" } } else { $pr = Start-Process powershell.exe -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File","`"$obra\pegar.ps1`"" -PassThru; $null = $pr.Handle; "     termina=$($pr.WaitForExit(60000)) codigo=$($pr.ExitCode)" }
   $h = $null; $ok = $false; for ($i = 0; $i -lt 60 -and -not $ok; $i++) { try { $h = Invoke-RestMethod "http://127.0.0.1:18590/api/hello" -TimeoutSec 3; $ok = $true } catch { Start-Sleep 1 } }
   "   desde $($caso[0]), carpeta '$($caso[1])': contesta=$ok  $($h | ConvertTo-Json -Compress)"
   $v = ""; for ($i = 0; $i -lt 40 -and -not $v; $i++) { $v = (Get-Process msedge -ErrorAction SilentlyContinue | ? { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } | % { $_.MainWindowTitle }) -join " | "; if (-not $v) { Start-Sleep 1 } }
   "   ventana tras $i s: $v"
   $m = "$casa\MesaDnD\Mesa"
   "   cloudflared: " + (& "$m\cloudflared.exe" --version 2>&1)
-  "   icono con el .bat: " + ((cmd.exe /d /s /c "`"`"$m\Crear icono de Mesa (Windows).bat`" --solo`"" 2>&1 | ? { $_ -match "Icono creado|error" }) -join " ")
+  $b = Start-Process cmd.exe -ArgumentList "/d /s /c `"`"$m\Crear icono de Mesa (Windows).bat`" --solo`"" -PassThru; $null = $b.Handle
+  "   Crear icono de Mesa (Windows).bat: termina=$($b.WaitForExit(20000)) codigo=$($b.ExitCode)"
   $esc = [Environment]::GetFolderPath("Desktop"); $lnks = @("$casaReal\Desktop\Mesa.lnk","$casa\Desktop\Mesa.lnk","$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Mesa.lnk")
   $lnks | % { "   icono $_ : $(Test-Path $_)" }
   $marca = @(Get-ChildItem "$casa\MesaDnD" -Recurse -File | ? { Get-Item -LiteralPath $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue }).Count

@@ -28,7 +28,7 @@ const SIN_MODULOS = Object.fromEntries(Object.entries(process.env).filter(([k]) 
 const ps = orden => execFileSync("powershell.exe", ["-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + orden], { encoding: "utf8", env: SIN_MODULOS, stdio: ["ignore", "pipe", "inherit"] }).trim();
 const TAR = path.join(process.env.SystemRoot, "System32", "tar.exe");
 
-try { execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(import.meta.dirname, "temporal.ps1")], { env: SIN_MODULOS, stdio: "inherit" }); } catch (e) { console.error("TEMPORAL:", e.message); }
+try { execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(import.meta.dirname, "temporal.ps1")], { env: SIN_MODULOS, stdio: "inherit", timeout: 240000 }); } catch (e) { console.error("TEMPORAL:", e.message); }
 const tmp = await mkdtemp(path.join(tmpdir(), "mesa-ligera-")), sitio = path.join(tmp, "Señor de las Mazmorras (casa)"), M = path.join(sitio, "Mesa");
 await mkdir(sitio, { recursive: true });
 await mkdir(capturas, { recursive: true });
