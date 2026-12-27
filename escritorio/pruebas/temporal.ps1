@@ -1,5 +1,5 @@
 ﻿# TEMPORAL: se quita antes del PR
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $raiz = (Resolve-Path "$PSScriptRoot\..\..").Path
 $obra = Join-Path $env:RUNNER_TEMP "firma"; New-Item -ItemType Directory -Force $obra | Out-Null
@@ -47,11 +47,13 @@ Anotado (Get-Date).AddSeconds(-5) "fondo, sin hacer nada"
 $linea = (Get-Content "$raiz\README.md" -Encoding UTF8 | ? { $_ -match '^\s*cmd /c "cd /d' }).Trim()
 "   $linea"
 $casaReal = $env:USERPROFILE
+[IO.File]::WriteAllText("$obra\pegar.txt", "$linea`r`nexit`r`n", [Text.Encoding]::ASCII)
+[IO.File]::WriteAllText("$obra\pegar.cmd", "@cmd.exe < `"$obra\pegar.txt`" 2>&1`r`n", [Text.Encoding]::ASCII)
 foreach ($caso in @(@("cmd","Jose Perez"),@("powershell",("Jos" + [char]0xE9 + " N" + [char]0xFA + [char]0xF1 + "ez")))) {
   $casa = Join-Path $obra $caso[1]; New-Item -ItemType Directory -Force $casa | Out-Null
   $env:USERPROFILE = $casa; $env:MESA_PUERTO = "18590"; $env:MESA_PERFIL = "$obra\perfil"
   $t = Get-Date
-  if ($caso[0] -eq "cmd") { $linea | cmd.exe 2>&1 | select -Last 12 | % { "     $_" } } else { powershell.exe -NoProfile -Command $linea 2>&1 | select -Last 12 | % { "     $_" } }
+  if ($caso[0] -eq "cmd") { & "$obra\pegar.cmd" | select -Last 12 | % { "     $_" } } else { powershell.exe -NoProfile -Command $linea 2>&1 | select -Last 12 | % { "     $_" } }
   $ok = $false; for ($i = 0; $i -lt 60 -and -not $ok; $i++) { try { $h = Invoke-RestMethod "http://127.0.0.1:18590/api/hello" -TimeoutSec 3; $ok = $true } catch { Start-Sleep 1 } }
   "   desde $($caso[0]), carpeta '$($caso[1])': contesta=$ok  $($h | ConvertTo-Json -Compress)"
   Start-Sleep 5
@@ -63,7 +65,7 @@ foreach ($caso in @(@("cmd","Jose Perez"),@("powershell",("Jos" + [char]0xE9 + "
   Anotado $t "comando del README desde $($caso[0])"
   if ($caso[0] -eq "cmd") {
     $antes = (Get-ChildItem "$casa\MesaDnD" -Recurse -File | measure LastWriteTime -Maximum).Count
-    "   repetirlo con la carpeta ya puesta:"; $linea | cmd.exe 2>&1 | select -Last 4 | % { "     $_" }
+    "   repetirlo con la carpeta ya puesta:"; & "$obra\pegar.cmd" | select -Last 4 | % { "     $_" }
     "   archivos antes $antes, despues $((Get-ChildItem "$casa\MesaDnD" -Recurse -File).Count)"
   }
   Get-CimInstance Win32_Process | ? { $_.CommandLine -like "*$obra*" -and $_.ProcessId -ne $PID -and $_.Name -in "node.exe","msedge.exe" } | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
