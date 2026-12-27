@@ -84,7 +84,8 @@ Control inteligente de aplicaciones activado no se abre: usa el comando de arrib
 
 ### En Windows, sin instalador
 
-Lo mismo que instala el comando, descargado a mano.
+Lo mismo que instala el comando, sin usar la terminal. También vale con el Control
+inteligente de aplicaciones activado.
 
 1. Descarga **[Mesa-sin-instalador.zip](https://github.com/aleexnager/DnD/releases/latest/download/Mesa-sin-instalador.zip)**.
 2. **Antes de extraerlo**, clic derecho, **Propiedades**, marca **Desbloquear** y acepta.
