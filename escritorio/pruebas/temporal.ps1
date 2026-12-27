@@ -48,16 +48,20 @@ $linea = (Get-Content "$raiz\README.md" -Encoding UTF8 | ? { $_ -match '^\s*cmd 
 "   $linea"
 $casaReal = $env:USERPROFILE
 [IO.File]::WriteAllText("$obra\pegar.txt", "$linea`r`nexit`r`n", [Text.Encoding]::ASCII)
+[IO.File]::WriteAllText("$obra\pegar.ps1", "$linea`r`n", [Text.Encoding]::ASCII)
 [IO.File]::WriteAllText("$obra\pegar.cmd", "@cmd.exe < `"$obra\pegar.txt`" 2>&1`r`n", [Text.Encoding]::ASCII)
-foreach ($caso in @(@("cmd","Jose Perez"),@("powershell",("Jos" + [char]0xE9 + " N" + [char]0xFA + [char]0xF1 + "ez")))) {
+foreach ($caso in @(@("cmd",("Jos" + [char]0xE9 + " P" + [char]0xE9 + "rez")),@("powershell",("Jos" + [char]0xE9 + " N" + [char]0xFA + [char]0xF1 + "ez")))) {
   $casa = Join-Path $obra $caso[1]; New-Item -ItemType Directory -Force $casa | Out-Null
   $env:USERPROFILE = $casa; $env:MESA_PUERTO = "18590"; $env:MESA_PERFIL = "$obra\perfil"
   $t = Get-Date
-  if ($caso[0] -eq "cmd") { & "$obra\pegar.cmd" | select -Last 12 | % { "     $_" } } else { powershell.exe -NoProfile -Command $linea 2>&1 | select -Last 12 | % { "     $_" } }
-  $ok = $false; for ($i = 0; $i -lt 60 -and -not $ok; $i++) { try { $h = Invoke-RestMethod "http://127.0.0.1:18590/api/hello" -TimeoutSec 3; $ok = $true } catch { Start-Sleep 1 } }
+  if ($caso[0] -eq "cmd") { & "$obra\pegar.cmd" | select -Last 12 | % { "     $_" } } else { powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$obra\pegar.ps1" 2>&1 | select -Last 12 | % { "     $_" } }
+  $h = $null; $ok = $false; for ($i = 0; $i -lt 60 -and -not $ok; $i++) { try { $h = Invoke-RestMethod "http://127.0.0.1:18590/api/hello" -TimeoutSec 3; $ok = $true } catch { Start-Sleep 1 } }
   "   desde $($caso[0]), carpeta '$($caso[1])': contesta=$ok  $($h | ConvertTo-Json -Compress)"
-  Start-Sleep 5
-  "   ventanas: " + ((Get-Process msedge -ErrorAction SilentlyContinue | ? { $_.MainWindowHandle -ne 0 } | % { $_.MainWindowTitle }) -join " | ")
+  $v = ""; for ($i = 0; $i -lt 40 -and -not $v; $i++) { $v = (Get-Process msedge -ErrorAction SilentlyContinue | ? { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } | % { $_.MainWindowTitle }) -join " | "; if (-not $v) { Start-Sleep 1 } }
+  "   ventana tras $i s: $v"
+  $m = "$casa\MesaDnD\Mesa"
+  "   cloudflared: " + (& "$m\cloudflared.exe" --version 2>&1)
+  "   icono con el .bat: " + ((cmd.exe /d /s /c "`"`"$m\Crear icono de Mesa (Windows).bat`" --solo`"" 2>&1 | ? { $_ -match "Icono creado|error" }) -join " ")
   $esc = [Environment]::GetFolderPath("Desktop"); $lnks = @("$casaReal\Desktop\Mesa.lnk","$casa\Desktop\Mesa.lnk","$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Mesa.lnk")
   $lnks | % { "   icono $_ : $(Test-Path $_)" }
   $marca = @(Get-ChildItem "$casa\MesaDnD" -Recurse -File | ? { Get-Item -LiteralPath $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue }).Count
@@ -73,23 +77,5 @@ foreach ($caso in @(@("cmd","Jose Perez"),@("powershell",("Jos" + [char]0xE9 + "
 }
 $env:USERPROFILE = $casaReal; Remove-Item Env:MESA_PUERTO, Env:MESA_PERFIL
 
-$inst = "$raiz\escritorio\salida\Mesa-Instalador.exe"
-function Probar($exe, $que) {
-  $t = Get-Date
-  Start-Process $exe -ArgumentList "/S" -Wait
-  $m = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Mesa.exe | select -First 1
-  Anotado $t $que
-  $u = Get-ChildItem $m.DirectoryName -Filter "Uninstall*.exe" | select -First 1
-  Start-Process $u.FullName -ArgumentList "/S" -Wait
-  for ($n = 0; $n -lt 60 -and (Test-Path $m.FullName); $n++) { Start-Sleep 1 }
-}
-Probar $inst "2. instalador sin firma"
-$copia = "$obra\Mesa-firma-propia.exe"; Copy-Item $inst $copia
-$c = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Mesa prueba" -KeyAlgorithm RSA -KeyLength 3072 -CertStoreLocation Cert:\LocalMachine\My -NotAfter (Get-Date).AddDays(1)
-foreach ($s in "Root","TrustedPublisher") { $st = New-Object Security.Cryptography.X509Certificates.X509Store $s,"LocalMachine"; $st.Open("ReadWrite"); $st.Add($c); $st.Close() }
-$f = Set-AuthenticodeSignature $copia $c -HashAlgorithm SHA256
-"== firma propia, instalada como de confianza en el equipo: $($f.Status)"
-Probar $copia "3. instalador con firma propia"
-foreach ($s in "My","Root","TrustedPublisher") { Remove-Item "Cert:\LocalMachine\$s\$($c.Thumbprint)" -ErrorAction SilentlyContinue }
 foreach ($id in $ids) { CiTool.exe --remove-policy $id -json | Out-Null }
 "== fin"
