@@ -1615,6 +1615,9 @@ function ensureCatalogEN() {
 
 /* Tamaños y tipos de criatura, para «Humanoide pequeño» y compañía */
 const SIZES = { diminuto: "Tiny", pequeño: "Small", mediano: "Medium", grande: "Large", enorme: "Huge", gargantuesco: "Gargantuan" };
+/* «Mediano» es a la vez un tamaño y una especie: el diccionario lo toma por la
+   especie, así que un tamaño suelto se pinta siempre con esto */
+export const sizeLabel = t => lang === "en" ? SIZES[String(t).toLowerCase()] || t : t;
 const TYPES = {
   humanoide: "humanoid", bestia: "beast", "no muerto": "undead", monstruosidad: "monstrosity", gigante: "giant",
   dragón: "dragon", aberración: "aberration", celestial: "celestial", constructo: "construct", elemental: "elemental",

@@ -34,7 +34,7 @@ import { watchCombat, watchKnockouts, watchLevels } from "./efectos.js";
 import { FOE_VIEWS, groupFoes } from "./foes-order.js";
 import { condPill } from "./chips.js";
 import { exampleChars, exampleCombat, isExample, EXAMPLE_MARK } from "./tour-example.js";
-import { currentLang } from "./i18n.js";
+import { currentLang, sizeLabel } from "./i18n.js";
 import { TIMES, WEATHERS, SEAS, normalizeAtmos } from "./atmos-core.js";
 import { styleOf, styleLabel, fxHTML, sigilHTML, ensureStyles } from "./estilos.js";
 import { openStyleGallery } from "./estilos-galeria.js";
@@ -1533,9 +1533,9 @@ function openBeastEditor(beast) {
       <div style="flex:1 1 300px">
         <div class="cols2">
           ${f("Nombre", "name", b.name)}
-          <label class="field"><span>Tamaño</span><select name="size">
+          <label class="field"><span>Tamaño</span><select name="size" data-keep>
             ${["Diminuto", "Pequeño", "Mediano", "Grande", "Enorme", "Gargantuesco"].map(t =>
-              `<option ${String(b.size).includes(t) ? "selected" : ""}>${t}</option>`).join("")}
+              `<option value="${t}" ${String(b.size).includes(t) ? "selected" : ""}>${sizeLabel(t)}</option>`).join("")}
           </select></label>
         </div>
       </div>

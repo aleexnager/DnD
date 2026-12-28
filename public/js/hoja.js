@@ -18,12 +18,8 @@ import { openLibrary, openSpellEditor } from "./spellbook.js";
 import { spellChips, chipsHTML } from "./chips.js";
 import { icon } from "./icons.js";
 import { uploadImage } from "./net.js";
-import { currentLang } from "./i18n.js";
+import { sizeLabel } from "./i18n.js";
 
-/* «Mediano» es a la vez un tamaño y una especie: el diccionario lo tomaría
-   por la especie, así que el tamaño se traduce aquí */
-const SIZE_EN = { "Diminuto": "Tiny", "Pequeño": "Small", "Mediano": "Medium", "Grande": "Large", "Enorme": "Huge", "Gargantuesco": "Gargantuan" };
-const sizeLabel = t => currentLang() === "en" ? SIZE_EN[t] || t : t;
 const SAVE_ABBR = { str: "FUE", dex: "DES", con: "CON", int: "INT", wis: "SAB", cha: "CAR" };
 const SAVE_BY_ABBR = Object.fromEntries(Object.entries(SAVE_ABBR).map(([k, v]) => [v.toLowerCase(), k]));
 const CAST_ABIL = [["", "—"], ["int", "Inteligencia"], ["wis", "Sabiduría"], ["cha", "Carisma"]];

@@ -11,7 +11,7 @@ import { reachableCells, fits } from "./los.js";
 import { icon, withIcon } from "./icons.js";
 import { spellChips, chipsHTML } from "./chips.js";
 import { loadCreatorArt, artSrc, uploadedArt, isCutout, probeCutout } from "./creador-arte.js";
-import { translateLine } from "./i18n.js";
+import { translateLine, sizeLabel } from "./i18n.js";
 import { CLASSES, SPECIES, BACKGROUNDS, ORIGIN_FEATS, STANDARD_ARRAY, POINT_COST, POINTS, ALIGNMENTS, ARMOR, WEAPONS,
   ABIL_KEYS, finalScores, armorClass, buildCharacter, randomChoice, randomName,
   MAX_LEVEL, asiLevels, subclassOf, classFeaturesUpTo, spellPicks, spellOptions, maxSpellLevel, featsAtLevel, featOf } from "./creador-datos.js";
@@ -221,7 +221,7 @@ export function openBuilder({ onManual, onCreate, place = false } = {}) {
       ["Salvaciones", c.saves.map(k => `<span>${ABIL[k]}</span>`).join(" <span>y</span> ")], ["Armaduras", esc(c.armor)],
       ["Habilidades", `Elige ${c.choose}: ${c.from.map(k => `<span>${esc(skillName(k))}</span>`).join(", ")}`]],
     species: s => [["Mejora de características", Object.entries(s.bonus).map(([k, v]) => `<span>${ABBR[k]} +${v}</span>`).join(", ") + (s.freeBonus ? ` <span>y +1 a otras ${s.freeBonus}</span>` : "")],
-      ["Velocidad", s.speed + " pies"], ["Tamaño", esc(s.size)], ["Visión en la oscuridad", s.vision ? `${s.vision * 5} pies` : "No"]],
+      ["Velocidad", s.speed + " pies"], ["Tamaño", esc(sizeLabel(s.size))], ["Visión en la oscuridad", s.vision ? `${s.vision * 5} pies` : "No"]],
     bg: b => [["Habilidades", b.skills.length ? b.skills.map(k => `<span>${esc(skillName(k))}</span>`).join(" <span>y</span> ") : `Eliges ${b.free}`],
       ...(b.feat ? [["Dote de origen", `<span>${esc(b.feat)}</span>`]] : []), ...(b.tool ? [["Herramienta", `<span>${esc(b.tool)}</span>`]] : [])]
   };
@@ -318,7 +318,7 @@ export function openBuilder({ onManual, onCreate, place = false } = {}) {
         ${cards(SPECIES, st.speciesId, "species")}
         <aside class="bd-detail">${s ? `
           ${hero("species", s)}
-          ${facts([["Mejora de características", bonus], ["Velocidad", s.speed + " pies"], ["Tamaño", s.size], ["Visión en la oscuridad", s.vision ? `${s.vision * 5} pies` : "No"]])}
+          ${facts([["Mejora de características", bonus], ["Velocidad", s.speed + " pies"], ["Tamaño", esc(sizeLabel(s.size))], ["Visión en la oscuridad", s.vision ? `${s.vision * 5} pies` : "No"]])}
           <h4 class="bd-sub">Rasgos</h4>${traitList(s.traits)}
           ${s.freeBonus ? `<h4 class="bd-sub">+1 a dos características <span class="bd-count">${st.free.length}/${s.freeBonus}</span></h4>
             <div class="bd-chips">${ABIL_KEYS.filter(k => !s.bonus[k]).map(k => `<button type="button" class="bd-chip ${st.free.includes(k) ? "on" : ""}" data-free="${k}"

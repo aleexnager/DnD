@@ -8,7 +8,7 @@ globalThis.localStorage = { getItem: () => "en", setItem() {} };
 globalThis.document = { documentElement: {}, body: null };
 const { CLASSES, SPECIES, BACKGROUNDS, randomChoice, buildCharacter } = await import("../public/js/creador-datos.js");
 const { migrate } = await import("../public/js/schema.js");
-const { translateLine: tr } = await import("../public/js/i18n.js");
+const { translateLine: tr, sizeLabel } = await import("../public/js/i18n.js");
 
 /* Un azar fijo para que la prueba repita siempre lo mismo */
 const seeded = seed => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
@@ -51,4 +51,13 @@ test("En inglés, la ficha de detalle dice «Choose Wizard» y la fuente sale tr
   assert.equal(tr("Manual del Jugador"), "Player's Handbook");
   assert.equal(tr("Personalizar paso a paso"), "Customize step by step");
   assert.equal(tr("Buscar clase"), "Search classes");
+});
+
+test("En inglés, la talla Mediano es «Medium» y la especie Mediano sigue siendo «Halfling»", () => {
+  const sp = id => SPECIES.find(s => s.id === id);
+  /* Lo pintado pasa después por el traductor del documento: tampoco ahí cambia */
+  const talla = id => tr(sizeLabel(sp(id).size));
+  assert.equal(talla("semiorco"), "Medium");
+  assert.equal(talla("mediano"), "Small");
+  assert.equal(tr(sp("mediano").name), "Halfling");
 });
