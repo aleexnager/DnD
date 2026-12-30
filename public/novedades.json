@@ -2,6 +2,29 @@
   "nota": "Las notas del parche que enseña el launcher. La primera es la versión actual y coincide con package.json y con sw.js. tipo: nuevo, mejora o arreglo. datos.estado: igual (nada que hacer), convierte (se adapta sola) o manual (hay algo que revisar).",
   "versiones": [
     {
+      "version": "2.48.0",
+      "fecha": "2026-12-30",
+      "titulo": { "es": "Nada vacío", "en": "Nothing left empty" },
+      "resumen": { "es": "Los huecos sin imagen enseñan ahora una escena en 3D.", "en": "Places with no image now show a 3D scene." },
+      "cambios": [
+        { "tipo": "mejora", "es": "Mesa sin jugadores, pantalla del DM sin monstruos, mapa sin enseñar, ficha sin equipo, conjuros, rasgos o notas y libros sin secciones: cada hueco lleva su escena en 3D. Las de la mesa, la pantalla del DM y el mapa se mueven al pasar el ratón.", "en": "A table with no players, a DM screen with no monsters, no map on show, a sheet without gear, spells, features or notes and books with no sections: each empty spot has its own 3D scene. The ones on the table, the DM screen and the map move when you hover over them." }
+      ],
+      "datos": { "estado": "igual", "es": "No cambia nada en tus archivos.", "en": "Nothing changes in your files." }
+    },
+    {
+      "version": "2.47.0",
+      "fecha": "2026-12-30",
+      "titulo": { "es": "Lo que ve la party", "en": "What the party sees" },
+      "resumen": { "es": "Una pestaña para que el DM vea y ajuste la pantalla de la party, y la portada del creador más clara.", "en": "A tab for the DM to see and adjust the party's screen, and a clearer home page for the character builder." },
+      "cambios": [
+        { "tipo": "nuevo", "es": "Pestaña Party en la cabecera del DM: ves al momento lo que ve la party, abres su pantalla y cambias qué se enseña, la niebla, la luz y la cámara.", "en": "Party tab in the DM's header: see at once what the party sees, open their screen and change what is shown, the fog, the light and the camera." },
+        { "tipo": "mejora", "es": "Creador de personaje: primero van el retrato, el nombre y el nivel, y debajo la clase, la especie y el trasfondo, con una escena en 3D que se mueve al señalarla.", "en": "Character builder: portrait, name and level come first, with class, species and background below, each with a 3D scene that moves when you point at it." },
+        { "tipo": "mejora", "es": "«Crear personaje» está siempre abajo a la derecha, y la barra de pasos (Clase, Especie, Trasfondo…) solo sale al personalizar paso a paso.", "en": "“Create character” is always at the bottom right, and the step bar (Class, Species, Background…) only shows when customizing step by step." },
+        { "tipo": "mejora", "es": "«Al azar» está junto al título de la portada y la rellena sin crear el personaje: lo revisas, lo cambias o vuelves a tirar, y se crea al pulsar «Crear personaje».", "en": "“Random” sits next to the home page title and fills it in without creating the character: check it, change it or roll again, and it is created when you press “Create character”." }
+      ],
+      "datos": { "estado": "igual", "es": "No cambia nada en tus archivos.", "en": "Nothing changes in your files." }
+    },
+    {
       "version": "2.46.0",
       "fecha": "2026-12-29",
       "titulo": { "es": "La biblioteca, también para los jugadores", "en": "The library, for players too" },

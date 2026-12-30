@@ -9,7 +9,7 @@
    a la derecha la sección en pergamino. Los libros de serie se cargan solo al
    abrirlos, así que no pesan nada mientras no se usan. */
 
-import { el, esc, toast, modal, confirmBox, imgURL, overlayHost, trapFocus } from "./util.js";
+import { el, esc, toast, modal, confirmBox, imgURL, sceneHTML, paintHTML, paintedHTML, overlayHost, trapFocus } from "./util.js";
 import { icon, withIcon } from "./icons.js";
 import { store, op, onState, uploadImage, patchSession } from "./net.js";
 import { normalizeLibraryItem, uid } from "./schema.js";
@@ -251,7 +251,7 @@ export async function openBook(id, from = null, goTo = null) {
   };
   /* Pintar una sección: con paso de página, salvo la primera vez */
   const show = (i, { entry = null, turn = true } = {}) => {
-    if (!book.sections.length) { content.innerHTML = `<div class="tome-blank">${rune(2, 40)}<p>${book.item && book.item.kind === "notebook" ? "Un cuaderno en blanco. Añade una sección para empezar a escribir." : "Nada que leer todavía."}</p></div>`; return; }
+    if (!book.sections.length) { content.innerHTML = `<div class="tome-blank">${sceneHTML("pluma")}<p>${book.item && book.item.kind === "notebook" ? "Un cuaderno en blanco. Añade una sección para empezar a escribir." : "Nada que leer todavía."}</p></div>`; return; }
     const dir = i >= si ? 1 : -1, moved = i !== si;
     si = Math.max(0, Math.min(book.sections.length - 1, i));
     memo(MARK_KEY + book.id, String(si));
@@ -545,28 +545,30 @@ export async function extractPdf(buffer, onPage = () => {}) {
 
 /* ---------- Buscar en toda la biblioteca ---------- */
 function searchAll() {
+  const HINT = `<div class="scene-note">${sceneHTML("grimorio")}<p>Busca en todos los libros a la vez.</p></div>`, NONE = '<p class="tome-empty">No aparece en ningún libro.</p>';
   let timer = null;
   const body = el(`<div class="lib-search">
     <label class="tome-search">${icon("search", 16)}<input type="search" placeholder="Un conjuro, un monstruo, una regla…" aria-label="Buscar en toda la biblioteca" autocomplete="off"></label>
-    <div class="lib-results"><p class="tome-empty">Busca en todos los libros a la vez.</p></div></div>`);
+    <div class="lib-results"></div></div>`);
   const m = modal({ title: "Buscar en la biblioteca", body, wide: true, actions: [{ label: "Cerrar" }], onClose: () => { searching = null; clearTimeout(timer); } });
   const input = body.querySelector("input"), out = body.querySelector(".lib-results");
   const readable = () => [...BUILTIN.map(b => b.id), ...userBooks().map(b => b.id)].filter(canRead);
+  paintHTML(out, HINT);
   let seq = 0, ids = readable();
   const run = async () => {
     const q = input.value, mine = ++seq;
-    if (q.trim().length < 2) { out.innerHTML = `<p class="tome-empty">Busca en todos los libros a la vez.</p>`; return; }
-    out.innerHTML = `<p class="tome-loading">${rune(1, 18)}<span>Buscando…</span></p>`;
+    if (q.trim().length < 2) return paintHTML(out, HINT);
+    if (paintedHTML(out) !== NONE) paintHTML(out, `<p class="tome-loading">${rune(1, 18)}<span>Buscando…</span></p>`);   // seguir sin resultados no parpadea
     const groups = [];
     for (const id of ids) {
       try { const book = await loadBook(id); const hits = search(book, q, { limit: 6 }); if (hits.length) groups.push([book, hits]); } catch {}
     }
     if (mine !== seq) return;
-    out.innerHTML = groups.length ? groups.map(([book, hits]) => `<section class="lib-group" style="--c:${esc(book.color)}" ${book.lang ? `data-keep lang="${book.lang}"` : ""}>
+    paintHTML(out, groups.length ? groups.map(([book, hits]) => `<section class="lib-group" style="--c:${esc(book.color)}" ${book.lang ? `data-keep lang="${book.lang}"` : ""}>
         <h3>${rune(book.rune || 0, 14)}<span>${esc(book.title)}</span></h3>
         <ol class="tome-results">${hits.map(r => `<li><button type="button" data-open="${esc(book.id)}" data-at="${r.si}:${r.ei}">
           <span class="hit-where">${esc(book.sections[r.si].title)}${r.title ? " › " + esc(r.title) : ""}</span><span class="hit-text">${r.snippet}</span></button></li>`).join("")}</ol></section>`).join("")
-      : `<p class="tome-empty">No aparece en ningún libro.</p>`;
+      : NONE);
   };
   input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 250); });
   /* Si el DM abre o cierra un libro, los resultados dejan de valer */

@@ -20,12 +20,13 @@ const closeModal = () => {
   if (x) x.click();
 };
 const dmTab = name => { const b = $(`.tabs [data-tab="${name}"]`); if (b && b.getAttribute("aria-selected") !== "true") b.click(); };
-/* A la biblioteca y, al salir, de vuelta a la pestaña de antes */
-const toLibrary = () => {
+/* A otra pestaña y, al salir, de vuelta a la de antes */
+const toTab = name => {
   const on = $('.tabs [aria-selected="true"]'), before = on ? on.dataset.tab : "mesa";
-  dmTab("biblioteca");
+  dmTab(name);
   return () => dmTab(before);
 };
+const toLibrary = () => toTab("biblioteca");
 const pTab = name => { const b = $(`.tabbar [data-ptab="${name}"]`); if (b && b.getAttribute("aria-selected") !== "true") b.click(); };
 const firstPC = () => [...document.querySelectorAll("#tableView .card")].find(c => !c.querySelector('[data-act="hide"]'));
 const firstFoe = () => [...document.querySelectorAll("#tableView .card")].find(c => c.querySelector('[data-act="hide"]'));
@@ -84,6 +85,13 @@ export const SCENES = {
     if (!click("#addBtn")) return null;
     await later(150);
     return () => { const x = $(".builder-back [data-close]"); if (x) x.click(); };
+  },
+  /* La barra de pasos solo sale fuera de la portada */
+  "dm.builderSteps": async () => {
+    const leave = await SCENES["dm.builder"]();
+    click(".builder [data-guided]");
+    await later(150);
+    return leave;
   },
   "dm.editor": opens("#tableView .card [data-act=edit]", () => dmTab("mesa")),
   "dm.attack": opens("#tableView .card [data-act=attack]", () => dmTab("mesa")),
@@ -171,6 +179,7 @@ export const SCENES = {
   "dm.presence": opens("#presence"),
   "dm.menu": opens("#moreBtn"),
   "dm.shelf": () => toLibrary(),
+  "dm.party": () => toTab("party"),
   "dm.book": async () => {
     const back = toLibrary();
     if (!click('[data-book="b-conjuros"]')) return back;
@@ -227,8 +236,8 @@ const DM = {
         ["Welcome to Mesa", "Mesa runs the game on three screens: yours, the DM's; each player's phone; and the table's TV or projector. What you change here reaches everyone instantly, and each person only sees what they should.\nThe tutorial goes in sections. **Next** moves on, **Index** jumps anywhere or finds a control, and the [[←]] [[→]] arrow keys work too. [[Esc]] closes it."]),
       S("#campaign", ["El nombre de la campaña", "Arriba, junto a Mesa. Esa barra es **parda** mientras preparas, con el botón **Empezar partida**, y **verde** con la partida abierta. El nombre sale en la entrada, en los móviles y en la tele. Se cambia en **⋯ → General → Nombre de la campaña**."],
         ["The campaign name", "At the top, next to Mesa. That bar is **brown** while you prepare, with the **Start the game** button, and **green** while the game is open. The name appears on the entrance screen, the phones and the TV. Change it in **⋯ → General → Campaign name**."]),
-      S(".topbar .tabs", ["La mesa y el mapa", "Dos pestañas. **La mesa** reúne las fichas de personajes y enemigos; **Mapa** es el tablero con muros, niebla y fichas. Cambia cuando quieras: no se pierde nada."],
-        ["The table and the map", "Two tabs. **The table** gathers the character and enemy cards; **Map** is the board with walls, fog and tokens. Switch whenever you like: nothing is lost."]),
+      S(".topbar .tabs", ["Las pestañas", "**La mesa** reúne las fichas de personajes y enemigos; **Mapa** es el tablero con muros, niebla y fichas; **Party** enseña lo que ven tus jugadores en la tele, y **Biblioteca** guarda los libros. Cambia cuando quieras: no se pierde nada."],
+        ["The tabs", "**The table** gathers the character and enemy cards; **Map** is the board with walls, fog and tokens; **Party** shows what your players see on the TV, and **Library** keeps the books. Switch whenever you like: nothing is lost."]),
       S("#presence", ["Invitar", "Al pulsarlo salen el **QR** y la dirección para tus jugadores. El punto verde dice que estás conectado y el número, cuánta gente hay en la mesa. También ves quién lleva cada personaje y puedes liberarlo, expulsar a alguien o cerrar la mesa. Tiene su sección: «Gestionar la mesa»."],
         ["Invite", "Click it for the **QR code** and the address your players need. The green dot says you are online and the number how many people are at the table. You also see who plays each character, free a character, kick someone or lock the table. It has its own section: “Running the table”."]),
       S(".topbar .voice:not(.hidden)", ["Voz", "Abre una llamada de voz con la mesa, de aparato a aparato. Dentro ves quién habla, silencias tu micro o sales. (En la versión de prueba no está.)"],
@@ -242,14 +251,14 @@ const DM = {
     ]),
 
     sec("personajes", "userPlus", ["Crear personajes", "El creador paso a paso, el azar y la ficha completa"], ["Creating characters", "The step-by-step builder, random characters and the full sheet"], "dm.table", [
-      S("#addBtn", ["Añadir personaje", "Abre el **creador**: una portada con **clase**, **especie** y **trasfondo**, retrato y nombre, como en D&D Beyond. Desde ahí, **Crear personaje** completa el resto con lo más sensato y **Personalizar paso a paso** abre el creador entero: clase y **nivel inicial** (del 1 al 20), especie, características, trasfondo, conjuros (si los lanza), equipo y resumen. Al terminar, el personaje se sienta en la mesa y en el mapa. Atajo: [[Ctrl]]+[[N]]."],
-        ["Add character", "Opens the **builder**: a home page with **class**, **species** and **background**, portrait and name, like D&D Beyond. From there, **Create character** fills in the rest sensibly and **Customize step by step** opens the full builder: class and **starting level** (1 to 20), species, abilities, background, spells (if a caster), equipment and summary. When done, the character joins the table and the map. Shortcut: [[Ctrl]]+[[N]]."]),
+      S("#addBtn", ["Añadir personaje", "Abre el **creador**: una portada con retrato, nombre y nivel, y debajo **clase**, **especie** y **trasfondo**, como en D&D Beyond. Desde ahí, **Crear personaje** completa el resto con lo más sensato y **Personalizar paso a paso** abre el creador entero: clase y **nivel inicial** (del 1 al 20), especie, características, trasfondo, conjuros (si los lanza), equipo y resumen. Al terminar, el personaje se sienta en la mesa y en el mapa. Atajo: [[Ctrl]]+[[N]]."],
+        ["Add character", "Opens the **builder**: a home page with portrait, name and level, and **class**, **species** and **background** below, like D&D Beyond. From there, **Create character** fills in the rest sensibly and **Customize step by step** opens the full builder: class and **starting level** (1 to 20), species, abilities, background, spells (if a caster), equipment and summary. When done, the character joins the table and the map. Shortcut: [[Ctrl]]+[[N]]."]),
       S(".builder .bd-slots", ["Clase, especie y trasfondo", "Cada hueco abre una rejilla con imágenes y buscador; al tocar una opción ves su ficha (dado de golpe, salvaciones, rasgos) y la eliges con **Elegir**. El DM puede poner la imagen de cada opción desde esa ficha, o dejarlas en la carpeta `public/art/creador/fotos/`."],
         ["Class, species and background", "Each slot opens a grid with images and a search box; tap an option to see its details (hit die, saves, features) and pick it with **Choose**. The DM can set each option's image from that page, or drop them in the `public/art/creador/fotos/` folder."], "dm.builder"),
-      S(".builder .bd-steps", ["Los pasos", "Arriba, los pasos: los ya vistos llevan una marca y puedes volver a cualquiera pulsándolo. Abajo, **Atrás** y **Siguiente**; si falta algo para seguir, se dice al lado del botón."],
-        ["The steps", "At the top, the steps: those you have seen get a tick and you can go back to any by clicking it. At the bottom, **Back** and **Next**; if something is missing, it is said next to the button."], "dm.builder"),
-      S(".builder [data-random]", ["Al azar, dentro del creador", "Rellena todo con un personaje coherente (características según la clase, habilidades, conjuros, equipo y un nombre a juego) y te deja en el resumen para cambiar lo que quieras antes de crearlo."],
-        ["Random, inside the builder", "Fills everything with a sensible character (abilities by class, skills, spells, equipment and a fitting name) and leaves you on the summary to change anything before creating it."], "dm.builder"),
+      S(".builder .bd-steps", ["Los pasos", "Al pulsar **Personalizar paso a paso**, arriba salen los pasos: los ya vistos llevan una marca y puedes volver a cualquiera pulsándolo. Abajo, **Atrás** y **Siguiente**; si falta algo para seguir, se dice al lado del botón."],
+        ["The steps", "On pressing **Customize step by step**, the steps appear at the top: those you have seen get a tick and you can go back to any by clicking it. At the bottom, **Back** and **Next**; if something is missing, it is said next to the button."], "dm.builderSteps"),
+      S(".builder [data-random]", ["Al azar, dentro del creador", "Rellena todo con un personaje coherente (características según la clase, habilidades, conjuros, equipo y un nombre a juego) y lo enseña en la portada. No se crea hasta que pulsas **Crear personaje**: antes puedes cambiar lo que quieras o volver a tirar."],
+        ["Random, inside the builder", "Fills everything with a sensible character (abilities by class, skills, spells, equipment and a fitting name) and shows it on the home page. Nothing is created until you press **Create character**: you can change anything or roll again first."], "dm.builder"),
       S(".builder [data-manual]", ["Rellenar la ficha a mano", "Para un PNJ rápido o un personaje que ya tienes en papel: abre la ficha completa en blanco."],
         ["Fill in the sheet by hand", "For a quick NPC or a character you already have on paper: opens the full blank sheet."], "dm.builder"),
       S("#randomBtn", ["Al azar, en un clic", "Crea un personaje entero de nivel 1 sin preguntar nada y lo coloca en el mapa, en la primera casilla libre junto a la party. Para un PNJ improvisado o un jugador que llega tarde."],
@@ -491,6 +500,17 @@ const DM = {
         ["Character styles", "The gallery of the twelve styles, one per class. Pick a species and a subclass on each to see how they change. Nothing to set up: every character takes theirs from their sheet."]),
       S(".modal .menu-item.static", ["Idioma y salir", "El idioma cambia solo en este aparato. **Salir de la sesión** te devuelve a la entrada; la partida sigue guardada."],
         ["Language and leaving", "The language changes on this device only. **Leave the session** takes you back to the entrance; the game stays saved."])
+    ]),
+
+    sec("party", "tv", ["Lo que ve la party", "La tele en pequeño y qué se enseña en ella"], ["What the party sees", "The TV in miniature and what it shows"], "dm.party", [
+      S(".pv-stage", ["La vista de la party", "En la pestaña **Party** ves la pantalla de tus jugadores tal como está ahora mismo, sin abrirla y aunque la campaña siga en preparación. Solo se mira: las fichas se mueven en **Mapa**."],
+        ["The party view", "The **Party** tab shows your players' screen exactly as it is right now, without opening it and even while the campaign is still being prepared. It is for looking only: tokens are moved in **Map**."]),
+      S('[data-party="open"]', ["Abrir la pantalla", "Abre la pantalla de verdad en su ventana, para la tele o el proyector. Con ella abierta, en el programa de Windows, la trae al frente. En **Opciones** están el otro monitor y las demás formas de abrirla."],
+        ["Open the screen", "Opens the real screen in its own window, for the TV or projector. When it is already open, in the Windows app, it brings it to the front. **Options** has the other monitor and the other ways to open it."]),
+      S(".pv-see", ["Qué ve", "Cada botón se aplica al pulsarlo, y los encendidos van en dorado: el mapa, quitar la niebla, los muros, la cuadrícula, la vida de la party y de los enemigos, y a quién se apunta."],
+        ["What they see", "Each button applies as soon as you press it, and the ones that are on show in gold: the map, no fog, walls, the grid, party and enemy hit points, and who is being targeted."]),
+      S('[data-party="fog"]', ["Niebla y luz", "**Restablecer niebla** borra lo explorado, por ejemplo después de probar un mapa. Al lado, si se recuerda lo visto, si el mapa está a oscuras, olvidar criaturas y hasta cuántas casillas se ve."],
+        ["Fog and light", "**Reset the fog** clears what was explored, for instance after trying out a map. Next to it: whether what was seen is remembered, whether the map is dark, forgetting creatures and how many squares can be seen."])
     ]),
 
     sec("biblioteca", "book", ["La biblioteca", "Libros de reglas, conjuros, bestiario y tus documentos"], ["The library", "Rule books, spells, bestiary and your documents"], "dm.shelf", [

@@ -3,7 +3,7 @@
 import { openExportChars, importChars } from "./chars-io.js";
 import { afterMove } from "./portals.js";
 import { voiceWidget } from "./voice.js";
-import { $, el, on, doubleTap, DOUBLE_TAP, esc, lines, sign, pct, hpTone, hpBar, tweenBars, initials, imgURL, toast, modal, confirmBox, shrinkImage, clamp, hpExtra, overlayHost, keepsSpaceEnter, rescueOverlays, paintHTML, appendHTML, forgetPaintedHTML } from "./util.js";
+import { $, el, on, doubleTap, DOUBLE_TAP, esc, lines, sign, pct, hpTone, hpBar, tweenBars, initials, imgURL, sceneHTML, toast, modal, confirmBox, shrinkImage, clamp, hpExtra, overlayHost, keepsSpaceEnter, rescueOverlays, paintHTML, appendHTML, forgetPaintedHTML } from "./util.js";
 import { acOf, initBonus, pbForCR, cellKey, CONDITIONS, conditionName, ABILITIES, SKILLS, skillMod, PIN_KINDS, normalizeSound, modOf, normalizeChar, reorderChars, normalizeBeast, bestiaryOf, isBaseBeast, normalizeMap, normalizePin, normalizePortal, uid, encounterDifficulty, MAX_COLS, MAX_ROWS } from "./schema.js";
 import { openAttacks } from "./attacks.js";
 import { feetChars, nextRoomId, visibleCells, foesInSight, roomsOf, hasSight, occupied } from "./los.js";
@@ -30,6 +30,7 @@ import { listEditor, linesToEntries, entriesToLines } from "./list-editor.js";
 import { ambientToggle, previewSound, stopPreview } from "./ambient.js";
 import { SOUND_LIBRARY, SOUND_CATS, libSound } from "./sound-library.js";
 import { mountLibrary } from "./library.js";
+import { mountParty } from "./party.js";
 import { tourButton, inviteTour, openTourIndex } from "./tour.js";
 import { watchCombat, watchKnockouts, watchLevels } from "./efectos.js";
 import { FOE_VIEWS, groupFoes } from "./foes-order.js";
@@ -42,6 +43,7 @@ import { openStyleGallery } from "./estilos-galeria.js";
 
 let tab = "mesa";
 let shownTab = null;
+let party = null;            // la pestaña con lo que ve la party
 let openCards = new Set();
 const cardTabs = new Map();    // la pestaña abierta en cada ficha desplegada
 let mapView = null;
@@ -194,6 +196,7 @@ export function mountDM(root) {
         <nav class="tabs" role="tablist">
           <button role="tab" data-tab="mesa" aria-selected="true">${withIcon("users", "La mesa")}</button>
           <button role="tab" data-tab="mapa" aria-selected="false" title="Mapa">${withIcon("map", "Mapa")}</button>
+          <button role="tab" data-tab="party" aria-selected="false" title="Party">${withIcon("tv", "Party")}</button>
           <button role="tab" data-tab="biblioteca" aria-selected="false" title="Biblioteca">${withIcon("book", "Biblioteca")}</button>
         </nav>
         <span class="spacer"></span>
@@ -214,6 +217,7 @@ export function mountDM(root) {
         <main>
           <section id="tableView"></section>
           <section id="mapPane" class="hidden"></section>
+          <section id="partyPane" class="hidden"></section>
           <section id="libraryPane" class="hidden"></section>
         </main>
       </div>
@@ -236,6 +240,7 @@ export function mountDM(root) {
   });
   startDice3D({ role: "dm", quiet: isQuiet });
   mountLibrary($("#libraryPane", root));
+  party = mountParty($("#partyPane", root), { doc, map: activeMap, patchSession, patchMap, op, screen: tableScreen });
 
   /* Cabecera */
   on(root, "click", "[data-tab]", (e, b) => {
@@ -316,7 +321,7 @@ function renderPresence(list = store.presence) {
 /* El tamaño de la letra, en %. 0: esto no es la aplicación */
 let size = 0;
 /* Las pestañas llevan su nombre mientras quepa. Si falta sitio se quedan en
-   icono: primero la biblioteca y luego el mapa. */
+   icono: primero la biblioteca, luego la party y al final el mapa. */
 function fitTopbar(top) {
   let queued = 0, seen = false;
   const fit = () => {
@@ -324,7 +329,7 @@ function fitTopbar(top) {
     /* Al montarse aún puede no estar en la página: eso no es haberse ido */
     if (!top.isConnected) return seen && stop();
     seen = true;
-    for (let n = 0; n <= 2; n++) {
+    for (let n = 0; n <= 3; n++) {
       top.dataset.fit = n;
       if (top.scrollWidth <= top.clientWidth + 1) return;
     }
@@ -482,7 +487,9 @@ function render() {
   $("#tableView").classList.toggle("hidden", tab !== "mesa");
   $("#mapPane").classList.toggle("hidden", tab !== "mapa");
   leaveHiddenBoard();
+  $("#partyPane").classList.toggle("hidden", tab !== "party");
   $("#libraryPane").classList.toggle("hidden", tab !== "biblioteca");
+  party.show(tab === "party");
 
   noticeStep();
 
@@ -508,7 +515,7 @@ function render() {
   if (tab === "mesa") { if (renderTable() || switched) tweenBars($("#tableView"), "dm:", switched); } else if (tab === "mapa") renderMap();
   if (switched) {
     shownTab = tab;
-    const pane = $({ mesa: "#tableView", mapa: "#mapPane", biblioteca: "#libraryPane" }[tab]);
+    const pane = $({ mesa: "#tableView", mapa: "#mapPane", party: "#partyPane", biblioteca: "#libraryPane" }[tab]);
     pane.classList.remove("view-in"); void pane.offsetWidth; pane.classList.add("view-in");
   }
   paintTray();
@@ -622,7 +629,7 @@ function renderTable() {
     </div>
     ${seats ? seatsHTML(shownPcs, shownFoes, monsters, enc) : `${shownPcs.length ? `<div class="grid">${shownPcs.map(cardHTML).join("")}</div>` : `
       <div class="empty">
-        <h3>Aún no hay nadie en la mesa</h3>
+        <span class="scene-live">${sceneHTML("mesa")}</span><h3>Aún no hay nadie en la mesa</h3>
         <p>Crea las fichas tú, o dile a cada jugador que entre desde su móvil y se haga la suya.</p>
       </div>`}
     ${shownFoes.length ? `
@@ -653,7 +660,7 @@ function seatsHTML(shownPcs, shownFoes, monsters, enc) {
         return `<div class="seat" style="--arc:${Math.round(t * t * 18)}px">${cardHTML(c)}</div>`;
       }).join("")}</div>` : `
       <div class="empty">
-        <h3>Aún no hay nadie en la mesa</h3>
+        <span class="scene-live">${sceneHTML("mesa")}</span><h3>Aún no hay nadie en la mesa</h3>
         <p>Crea las fichas tú, o dile a cada jugador que entre desde su móvil y se haga la suya.</p>
       </div>`}
       ${out.length ? `<section class="open-foes" aria-label="Enemigos a la vista de la party">${out.map(foe).join("")}</section>` : ""}
@@ -665,7 +672,7 @@ function seatsHTML(shownPcs, shownFoes, monsters, enc) {
         ${monsters.length ? `<div class="foe-views" role="group" aria-label="Ordenar los enemigos">
           ${FOE_VIEWS.map(([k, l, i]) => `<button type="button" class="foe-view" data-act="foeView" data-view="${k}" aria-pressed="${view === k}">${icon(i, 15)}<span>${l}</span></button>`).join("")}
         </div><button class="btn sm" data-act="clearFoes">Retirar monstruos</button>` : ""}</div>
-      ${cards.length ? `<div class="grid">${cards.map(foe).join("")}</div>` : out.length ? '<p class="dm-screen-empty">La party ve a todos tus monstruos.</p>' : '<p class="dm-screen-empty">Aquí esperan tus monstruos. Sácalos del bestiario.</p>'}
+      ${cards.length ? `<div class="grid">${cards.map(foe).join("")}</div>` : out.length ? '<p class="dm-screen-empty">La party ve a todos tus monstruos.</p>' : `<div class="dm-screen-empty scene-live">${sceneHTML("monstruo")}<p>Aquí esperan tus monstruos. Sácalos del bestiario.</p></div>`}
     </section>`;
 }
 
@@ -3002,7 +3009,7 @@ async function showJoinInfo(open = modal) {
 /* En la aplicación hay una sola pantalla y la maneja el programa: los botones
    dicen lo que se puede hacer con ella ahora mismo */
 async function appScreen(box) {
-  const app = window.mesaEscritorio, camp = game.live || !game.id ? "" : game.id;
+  const app = window.mesaEscritorio, camp = teleCampaign();
   const b = (k, label, main) => `<button type="button" class="btn ${main ? "primary" : ""}" data-tele="${k}">${label}</button>`;
   const paint = s => {
     if (!s) return;
@@ -3025,6 +3032,21 @@ async function appScreen(box) {
     if (s && k !== last && !box.querySelector("button:disabled")) { last = k; paint(s); }
   }, 1000);
 }
+
+/* Lo mismo para la pestaña Party. En el navegador no se puede traer al frente
+   ni cerrar una ventana ajena: solo se sabe si hay alguna conectada. */
+const appTele = () => window.mesaEscritorio && window.mesaEscritorio.tele;
+const teleCampaign = () => game.live || !game.id ? "" : game.id;
+const tableScreen = {
+  async isOpen() {
+    if (!appTele()) return { open: store.presence.some(p => p.role === "screen"), front: false };
+    const s = await window.mesaEscritorio.tele("estado").catch(() => null);
+    return { open: !!(s && s.abierta), front: true };
+  },
+  open: () => appTele() ? window.mesaEscritorio.tele("abrir", teleCampaign()) : openScreenWindow("window"),
+  close: () => window.mesaEscritorio.tele("cerrar"),
+  more: () => openScreenPanel()
+};
 
 function openScreenPanel(open = modal) {
   const inApp = !!(window.mesaEscritorio && window.mesaEscritorio.tele);
