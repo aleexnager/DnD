@@ -507,9 +507,9 @@ existen en tu pantalla, llevan una etiqueta que lo dice, desaparecen al
 cerrar el tutorial y nada de lo que se haga con ellos llega a la partida (sus
 tiradas quedan como secretas, solo para ti).
 
-Va **por secciones**: el del DM tiene quince (la cabecera, crear personajes,
+Va **por secciones**: el del DM tiene diecisiete (la cabecera, crear personajes,
 las tarjetas, la ficha desplegada, el bestiario, el combate, dados y charla,
-tres del mapa, sus ajustes, descansos, gestionar la mesa, la biblioteca y los
+tres del mapa, sus ajustes, descansos, gestionar la mesa, lo que ve la party, la biblioteca y los
 atajos de teclado); el del jugador, ocho; y hay otro para la tele y otro para
 la entrada. Desde el **índice** se salta a cualquier sección, se ve cuáles has
 terminado, se sigue donde lo dejaste y se **busca un control por su nombre**
@@ -690,16 +690,18 @@ apilan en el mismo orden y las tablas pasan a tarjetas.
 ### Crear un personaje
 
 **Añadir personaje** abre el creador por una **portada** con el mismo esquema
-que el de D&D Beyond: tres huecos (**Clase**, **Especie** y **Trasfondo**),
-el retrato, el nombre (con **Nombres sugeridos** a juego con la especie) y el
-nivel inicial. Cada hueco abre una rejilla con una imagen por opción y un
+que el de D&D Beyond: arriba, el retrato, el nombre (con **Nombres sugeridos**
+a juego con la especie) y el nivel inicial; debajo, tres huecos (**Clase**,
+**Especie** y **Trasfondo**) con una escena de muestra en 3D hasta que eliges. Cada hueco abre una rejilla con una imagen por opción y un
 buscador (en español y en inglés: «Wiz» encuentra al mago); al tocar una se ve
 su ficha (dado de golpe, característica principal, salvaciones, armaduras,
 habilidades y rasgos) y se elige con **Elegir**. Con los tres huecos y el
-nombre, **Crear personaje** completa el resto con lo más sensato
+nombre, **Crear personaje**, abajo a la derecha, completa el resto con lo más sensato
 (características según la clase, habilidades, conjuros y equipo) y lo sienta
-en la mesa; **Personalizar paso a paso** abre el creador entero, que empieza
-con lo ya elegido.
+en la mesa; **Al azar**, junto al título, rellena la portada con un personaje coherente que
+puedes retocar; no se crea hasta que pulsas **Crear personaje**.
+**Personalizar paso a paso** abre el creador entero, que empieza
+con lo ya elegido y enseña arriba la barra de pasos (en la portada no sale).
 
 **Las imágenes.** Las clases, las especies y los trasfondos llevan las
 imágenes que aportó el dueño del repositorio (en `public/art/creador/fotos/`);
@@ -1593,7 +1595,7 @@ memoria los que llevan un rato sin sonar.
 ## La biblioteca
 
 La pestaña **Biblioteca** enseña los libros de la partida de cara, en sus
-baldas. El DM la tiene junto a La mesa y Mapa y ve todos los libros; los
+baldas. El DM la tiene junto a La mesa, Mapa y Party y ve todos los libros; los
 jugadores, en la barra de abajo, solo los que el DM les abre. Un toque en una tapa lo
 abre en doble página: a la izquierda el índice y el buscador, a la derecha el texto
 en pergamino, con letra capitular, filigranas y las runas de la tapa
@@ -1879,6 +1881,26 @@ party y si se revela el plano entero. La propia pantalla tiene, arriba y muy
 discreto, el botón de pantalla completa y el de salir, que devuelve al menú de
 entrada igual que en las otras dos vistas.
 
+### La pestaña Party
+
+En la cabecera del DM, junto a Mapa. Enseña **la pantalla de la party en pequeño**,
+tal como está en ese momento, sin abrir nada. Funciona también con la campaña en
+preparación, no cuenta como pantalla conectada y solo se mira: las fichas se mueven
+en Mapa. No repite los dados en 3D ni los avisos de combate, que el DM ya ve en su
+propia pantalla.
+
+Encima lleva una cinta con lo que decide qué se ve. Cada botón se aplica al pulsarlo:
+
+- **Pantalla**: abre la de verdad en su ventana, la trae al frente o la cierra (esto
+  último, en el programa de Windows). **Opciones** lleva al resto de formas de abrirla.
+- **Qué ve**: el mapa, sin niebla, los muros, la cuadrícula, la vida de la party, la
+  de los enemigos y a quién se apunta.
+- **Niebla y luz**: recordar lo visto, mapa a oscuras, restablecer la niebla y olvidar
+  criaturas. **Alcance** es hasta cuántas casillas se ve.
+- **Cámara**: seguir al personaje o encuadrar las salas.
+
+Son los mismos ajustes que en **Ajustes del mapa** y en **⋯ → Pantalla de la party**.
+
 ### Lo que se ve en la tele
 
 Fuera de combate, las cartas de la party ocupan la fila entera, con su retrato,
@@ -2086,6 +2108,7 @@ public/
     dm.js              vista del DM
     player.js          vista del jugador
     screen.js          pantalla de la party
+    party.js           la pestaña Party del DM: esa pantalla en pequeño y qué se enseña en ella
     dice.js            motor de dados
     dice-panel.js      panel de dados y registro
     char-editor.js     editor de fichas
