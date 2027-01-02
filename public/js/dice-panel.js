@@ -155,6 +155,15 @@ export function dicePanel({ isDM = false } = {}) {
   node.querySelector(".chat-form").addEventListener("submit", e => {
     e.preventDefault();
     const input = e.target.t;
+    /* Si alguno de los elegidos ya no está, no se manda sin avisar: se quita de
+       la lista y el texto se queda escrito */
+    const here = new Set(audience().map(p => p.id)), left = whisperTo.filter(id => here.has(id));
+    if (left.length !== whisperTo.length) {
+      whisperTo = left;
+      paintTo();
+      return toast(left.length ? "Alguien de tu lista ya no está en la mesa. Revisa a quién se lo mandas y vuelve a enviar."
+        : "Esa persona ya no está en la mesa: el mensaje no se ha enviado", "bad");
+    }
     say(input.value, whisperTo);
     input.value = "";
   });

@@ -407,8 +407,8 @@ function renderSheet(pane, c, opts = {}) {
 
       ${c.hp <= 0 ? `<section class="sheet-box deaths-box">
         <div class="deaths">
-          <span class="set ok">Éxitos ${[0, 1, 2].map(i => `<button data-act="death" data-kind="ok" data-n="${i + 1}" class="${c.deathOk > i ? "on" : ""}"></button>`).join("")}</span>
-          <span class="set bad">Fallos ${[0, 1, 2].map(i => `<button data-act="death" data-kind="fail" data-n="${i + 1}" class="${c.deathFail > i ? "on" : ""}"></button>`).join("")}</span>
+          <span class="set ok">Éxitos ${[0, 1, 2].map(i => `<button data-act="death" data-kind="ok" data-n="${i + 1}" aria-label="Éxito ${i + 1}" aria-pressed="${c.deathOk > i}" class="${c.deathOk > i ? "on" : ""}"></button>`).join("")}</span>
+          <span class="set bad">Fallos ${[0, 1, 2].map(i => `<button data-act="death" data-kind="fail" data-n="${i + 1}" aria-label="Fallo ${i + 1}" aria-pressed="${c.deathFail > i}" class="${c.deathFail > i ? "on" : ""}"></button>`).join("")}</span>
         </div>
         <button class="btn danger" data-act="deathRoll">${withIcon("skull", "Salvación de muerte")}</button>
         <h3 class="box-label">Salvaciones de muerte</h3>

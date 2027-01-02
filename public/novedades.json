@@ -2,6 +2,22 @@
   "nota": "Las notas del parche que enseña el launcher. La primera es la versión actual y coincide con package.json y con sw.js. tipo: nuevo, mejora o arreglo. datos.estado: igual (nada que hacer), convierte (se adapta sola) o manual (hay algo que revisar).",
   "versiones": [
     {
+      "version": "2.46.3",
+      "fecha": "2027-01-02",
+      "titulo": { "es": "Trece arreglos para jugar tranquilos", "en": "Thirteen fixes for smoother games" },
+      "resumen": { "es": "Campañas a salvo, secretos que siguen siendo secretos y turnos que no se saltan.", "en": "Safer campaigns, secrets that stay secret and turns that aren't skipped." },
+      "cambios": [
+        { "tipo": "arreglo", "es": "Si se daña el archivo de una campaña, Mesa arranca igual y la recupera de una copia. Guarda sola las tres últimas de cada una.", "en": "If a campaign's file gets damaged, Mesa still starts and recovers it from a backup. It keeps the last three of each on its own." },
+        { "tipo": "arreglo", "es": "El daño a un monstruo oculto o sin descubrir ya no sale en el registro de los jugadores.", "en": "Damage to a hidden or undiscovered monster no longer shows in the players' log." },
+        { "tipo": "arreglo", "es": "Un mensaje privado a alguien que ya no está en la mesa no se envía, en vez de leerlo todos.", "en": "A private message to someone no longer at the table isn't sent, instead of being read by everyone." },
+        { "tipo": "arreglo", "es": "Borrar una ficha en combate ya no salta turnos.", "en": "Deleting a token during combat no longer skips turns." },
+        { "tipo": "arreglo", "es": "Al encoger un mapa, las fichas que quedan fuera vuelven a «Sin desplegar».", "en": "When you shrink a map, tokens left outside go back to “Not on the map”." },
+        { "tipo": "mejora", "es": "El daño a un personaje con 0 de vida cuenta como fallo de muerte: dos si es crítico, y muere si llega a su máximo de vida.", "en": "Damage to a character at 0 hit points counts as a death save failure: two on a critical hit, and they die if it reaches their hit point maximum." },
+        { "tipo": "arreglo", "es": "La vida no pasa del máximo, los nombres no se repiten al duplicar y nadie puede entrar como jugador con el nombre «DM».", "en": "Hit points don't exceed the maximum, names don't repeat when duplicating, and nobody can join as a player under the name “DM”." }
+      ],
+      "datos": { "estado": "igual", "es": "No cambia nada en tus archivos.", "en": "Nothing changes in your files." }
+    },
+    {
       "version": "2.46.0",
       "fecha": "2026-12-29",
       "titulo": { "es": "La biblioteca, también para los jugadores", "en": "The library, for players too" },
