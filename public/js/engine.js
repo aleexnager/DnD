@@ -25,6 +25,7 @@ import "./spells.js";
 import { syncPayload, isHotCharField, MAP_SLOW_SECTIONS } from "./sync.js";
 
 export const ROLES = ["dm", "player", "screen"];
+const GONE = "Esa persona ya no está en la mesa: el mensaje no se ha enviado";
 
 export function createEngine({ rid, absorbImages = async d => d, onPresence = () => {}, onKick = () => {} } = {}) {
   let doc = emptyDoc();
@@ -48,6 +49,20 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
      nada privado, y un susurro solo llega a quien va dirigido y a quien lo manda. */
   /* Quien manda un susurro se reconoce por su sesión o por su personaje,
      nunca por el nombre: dos «Ana» en días distintos no comparten secretos. */
+  /* ¿La party no sabe de esta criatura? Oculta, puesta en el mapa sin que la
+     hayan visto, o recién sacada del bestiario */
+  function unseen(c) {
+    if (!c || c.kind !== "monster") return false;
+    if (c.hidden) return true;
+    if (c.discovered || doc.session.revealAll) return false;
+    const fight = doc.session.combat;
+    return c.mx !== null || !(fight && fight.on && fight.order.includes(c.id));
+  }
+  /* Un texto del registro que empieza por el nombre de una de ellas. «Goblin»
+     no es «Goblin 2». */
+  const aboutUnseen = text => doc.chars.some(c => c.name && String(text || "").startsWith(c.name)
+    && /^(?::| (?!\d+[ :]))/.test(String(text).slice(c.name.length)) && unseen(c)
+    && !doc.chars.some(x => x !== c && x.name === c.name && !unseen(x)));
   function canRead(client, e) {
     if (!e || typeof e !== "object") return false;
     if (client.role === "dm") return true;
@@ -443,7 +458,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
      temporal, concentración y salvaciones de muerte están escritas una sola vez,
      valen igual para el DM y para los jugadores, y nadie puede saltárselas
      mandando un char.patch a mano. */
-  function applyHp(c, { damage = 0, heal = 0, temp = 0, by = null }) {
+  function applyHp(c, { damage = 0, heal = 0, temp = 0, by = null, crit = false }) {
     const before = c.hp;
     const out = { concentrationCheck: 0, dropped: false, revived: false };
     if (temp) c.tempHp = Math.max(c.tempHp, Math.trunc(temp));
@@ -452,12 +467,21 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
       let rest = Math.trunc(damage);
       if (c.tempHp > 0) { const used = Math.min(c.tempHp, rest); c.tempHp -= used; rest -= used; }
       c.hp = Math.max(0, c.hp - rest);
+      const over = rest - before;              // lo que sobra al llegar a 0
       if (c.concentration && c.hp > 0) out.concentrationCheck = Math.min(30, Math.max(10, Math.floor(damage / 2)));   // 2024: con un tope de CD 30
       if (c.hp === 0 && before > 0) {
         out.dropped = true;
         c.concentration = "";
         c.deathOk = 0; c.deathFail = 0;
         if (!c.conditions.includes("inconsciente")) c.conditions = [...c.conditions, "inconsciente"];
+      }
+      /* A 0, cada golpe es un fallo de muerte (dos si es crítico), y el que
+         llega a su máximo de vida lo mata */
+      if (c.kind === "pc" && c.hp === 0 && rest > 0 && (before <= 0 || over >= c.maxHp)) {
+        const dead = c.deathFail >= 3;
+        if (c.deathOk >= 3) c.deathOk = 0;     // estaba estable
+        c.deathFail = over >= c.maxHp ? 3 : Math.min(3, c.deathFail + (crit ? 2 : 1));
+        if (!dead) later(c.deathFail >= 3 ? `${c.name} muere` : `${c.name} suma un fallo de muerte por el golpe (${c.deathFail} de 3)`);
       }
     }
     if (heal > 0) {
@@ -513,7 +537,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
      salvo «encantado», que se va con un golpe. */
   /* Lo que pasa mientras se resuelve otra cosa se cuenta después de ella */
   let afterNotes = [];
-  const later = (text, secret = false) => afterNotes.push({ text, secret });
+  const later = (text, secret = false) => afterNotes.push({ text, secret: secret || aboutUnseen(text) });
   function flushNotes() {
     for (const n of afterNotes) doc.log.push({ id: rid(6), ts: Date.now(), actor: "Mesa", kind: "event", text: n.text, ...(n.secret ? { secret: true } : {}) });
     afterNotes = [];
@@ -650,6 +674,28 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
       if (free.length) later(`${c.name} deja de estar ${words(free)}`, info[free[0]].secret);
     }
   }
+  /* Salen del combate: el turno sigue siendo de quien lo tenía y, si era de uno
+     de ellos, pasa al siguiente */
+  function leaveCombat(ids) {
+    const c = doc.session.combat, was = c.order;
+    if (!was.some(id => ids.has(id))) return;
+    const gone = ids.has(was[c.index]), order = was.filter(id => !ids.has(id));
+    const next = { ...c, order, index: was.slice(0, c.index).filter(id => !ids.has(id)).length };
+    doc.session.combat = next;
+    if (!order.length) { next.index = 0; return; }
+    if (!c.on || !gone) { next.index = Math.min(next.index, order.length - 1); return; }
+    for (let n = 0; n < order.length; n++) {
+      if (next.index >= order.length) { next.index = 0; next.round++; }
+      const who = findChar(order[next.index]);
+      if (!doc.session.autoSkipDown || !who || who.hp > 0 || who.kind === "pc") break;
+      tick(who.id, "start"); tick(who.id, "end");
+      next.index++;
+    }
+    if (next.index >= order.length) { next.index = 0; next.round++; }
+    const now = findChar(order[next.index]);
+    startTurn(now);
+    if (now && now.kind === "pc") doc.session.focusId = now.id;
+  }
   /* Acabado el combate pasa el minuto: lo que se contaba por turnos se va */
   function combatOver() {
     for (const c of doc.chars) {
@@ -713,7 +759,8 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
     const sp = (caster.spellbook || []).find(x => x.id === op.spellId);
     if (!sp) return "Ese conjuro no está en su lista";
     const secret = client.role === "dm" && !!op.secret;
-    const push = entry => doc.log.push({ id: rid(6), ts: Date.now(), actor: client.name, ...entry });
+    const push = entry => doc.log.push({ id: rid(6), ts: Date.now(), actor: client.name, ...entry,
+      ...(client.role === "dm" && (entry.secret || aboutUnseen(entry.text)) ? { secret: true } : {}) });
 
     /* Espacio de conjuro: primero se comprueba todo, y solo al final se gasta */
     const slot = sp.level > 0 ? Math.max(sp.level, Math.min(9, Math.trunc(Number(op.slot) || sp.level))) : 0;
@@ -773,8 +820,8 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
     const head = (text, extraFields = {}) => push({ kind: "attack", secret, fx, label: `${caster.name} · ${sp.name}`, text, ...extraFields });
     const effects = spellEffects(sp);
     const inflict = t => addEffects(t, effects, { by: caster, name: sp.name, save: `${sp.save || (effects[0] && effects[0].ability) || "con"} ${dc}`, conc: sp.conc ? sp.name : "", secret });
-    const hurt = (t, amount, note) => {
-      const r = applyHp(t, { damage: amount, by: caster });
+    const hurt = (t, amount, crit) => {
+      const r = applyHp(t, { damage: amount, by: caster, crit: crit === true });
       if (r.concentrationCheck) concentrationNote(t, r.concentrationCheck, push);
       return r;
     };
@@ -795,7 +842,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         let text = `${t.name}: ${atk.total}${atk.crit ? " · ¡CRÍTICO!" : atk.fumble ? " · pifia" : hit ? " · impacta" : " · falla"}`;
         if (hit && damage) {
           const d = rollT(atk.crit ? critDamage(damage) : damage);
-          const r = hurt(t, d.total);
+          const r = hurt(t, d.total, atk.crit);
           text += ` · ${d.total} de daño${typeText}${r.dropped ? " y cae" : ""}`;
         }
         if (hit) for (const x of inflict(t)) text += ` · ${x}`;
@@ -882,7 +929,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         push({ kind: "event", secret, text: t.conditions.includes(sp.cond || "inconsciente") ? `${t.name} se duerme` : `${t.name}: ${how.join(" · ")}` });
       }
     } else {
-      head(`${sp.name} (${lvlText})${targets.length ? " sobre " + targets.map(t => t.name).join(", ") : ""}${sp.desc ? ": " + sp.desc : ""}`);
+      head(`${sp.name} (${lvlText})${targets.length ? " sobre " + targets.filter(t => secret || !unseen(t)).map(t => t.name).join(", ") : ""}${sp.desc ? ": " + sp.desc : ""}`);
     }
     if (sp.conc) push({ kind: "event", secret, text: `${caster.name} se concentra en ${sp.name}` });
     return null;
@@ -899,8 +946,9 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
     const far = target && !(client.role === "dm" && op.force) ? reachCheck(attackReach(a, attacker), feetApart(doc.maps, attacker, target)) : null;
     if (far && far.out) return outOfReachText(a.name, target.name, far.feet, far.need);
     if (far && far.long && !a.save) mode = mode === "adv" ? "normal" : "dis";   // a distancia larga, desventaja
-    const secret = client.role === "dm" && !!op.secret;
-    const push = entry => doc.log.push({ id: rid(6), ts: Date.now(), actor: client.name, ...entry });
+    const secret = client.role === "dm" && (!!op.secret || unseen(target));
+    const push = entry => doc.log.push({ id: rid(6), ts: Date.now(), actor: client.name, ...entry,
+      ...(client.role === "dm" && (entry.secret || aboutUnseen(entry.text)) ? { secret: true } : {}) });
 
     /* Lo que el tablero dibuja. A distancia es lo que llega a más de tres casillas */
     const reach = Math.max(0, ...(a.range.match(/\d+/g) || []).map(Number));
@@ -980,7 +1028,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
     });
 
     if (dmg && target) {
-      const r = applyHp(target, { damage: dmg.total, by: attacker });
+      const r = applyHp(target, { damage: dmg.total, by: attacker, crit: atk.crit });
       push({ kind: "event", secret, text: `${target.name} ${r.dropped ? "cae" : "encaja el golpe"}` });
       if (r.concentrationCheck) {
         push({ kind: "event", text: `${target.name} tiene que superar una salvación de Constitución CD ${r.concentrationCheck} o pierde la concentración en ${target.concentration}` });
@@ -1036,9 +1084,10 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
     const has = field => fold(String(c[field] || "").split(";")[0]).includes(key) || (key === "fuego" && /fire/i.test(String(c[field] || "")));
     const dmg = has("immunities") ? 0 : has("resistances") ? Math.floor(r.total / 2) : has("vulnerabilities") ? r.total * 2 : r.total;
     const res = applyHp(c, { damage: dmg });
+    secret = secret || unseen(c);
     doc.log.push({ id: rid(6), ts: Date.now(), actor: "Mesa", kind: "event", text: `${say(dmg)}${res.dropped ? " y cae" : ""}`, detail: detail(r), ...(secret ? { secret: true } : {}) });
     if (res.concentrationCheck) {
-      doc.log.push({ id: rid(6), ts: Date.now(), actor: "Mesa", kind: "event",
+      doc.log.push({ id: rid(6), ts: Date.now(), actor: "Mesa", kind: "event", ...(secret ? { secret: true } : {}),
         text: `${c.name} tiene que superar una salvación de Constitución CD ${res.concentrationCheck} o pierde la concentración en ${c.concentration}` });
     }
   }
@@ -1174,7 +1223,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         if (!c) return "No existe ese personaje";
         if (!dm && !owns(op.id)) return "Solo el DM puede tocar esa ficha";
         if (dm && op.fields && "id" in op.fields && op.fields.id !== c.id) return "El id de una ficha no se cambia";
-        const patched = [];
+        const patched = [], hpWas = c.hp;
         for (const [k, v] of Object.entries(op.fields || {})) {
           /* Los PX de un personaje los apunta su jugador; los de un monstruo, no */
           if (!dm && PLAYER_LOCKED.has(k) && !(k === "xp" && c.kind === "pc")) continue;
@@ -1190,6 +1239,9 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
           if (patched.some(k => LIST_FIELDS.includes(k))) {
             for (const k of LIST_FIELDS) c[k] = clean[k];
           }
+          if (patched.includes("hp") || patched.includes("maxHp")) c.hp = Math.min(c.hp, c.maxHp);
+          /* Con vida otra vez, como al curarlo */
+          if (hpWas <= 0 && c.hp > 0) { c.deathOk = 0; c.deathFail = 0; dropConds(c, ["inconsciente"]); }
         }
         break;
       }
@@ -1201,6 +1253,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
           const own = normalizeChar({ ...list[0], kind: "pc", claimedBy: client.name, hidden: false, mapId: "", mx: null, my: null });
           if (client.role !== "player") return "Solo los jugadores se hacen su ficha";
           claimId(own, new Set(doc.chars.map(c => String(c.id))));
+          letGo(client, own.id);
           client.charId = own.id;
           doc.chars.push(own);
           onPresence();
@@ -1215,7 +1268,8 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         const ids = new Set(op.ids || [op.id]);
         doc.chars = doc.chars.filter(c => !ids.has(c.id));
         for (const cl of clients.values()) if (ids.has(cl.charId)) cl.charId = null;
-        doc.session.combat.order = doc.session.combat.order.filter(id => !ids.has(id));
+        leaveCombat(ids);
+        doc.session.aims = (doc.session.aims || []).filter(a => !ids.has(a.from) && !ids.has(a.to));
         break;
       }
       case "char.order":
@@ -1335,7 +1389,14 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         if ("fx" in fields) fields.fx = normalizeFx(fields.fx);
         if ("animate" in fields) fields.animate = fields.animate !== false;
         if ("atmos" in fields) fields.atmos = normalizeAtmos(fields.atmos);
+        for (const k of ["cols", "rows"]) if (k in fields) fields[k] = Math.max(1, Math.trunc(+fields[k]) || m[k]);
         Object.assign(m, fields);
+        if ("cols" in fields || "rows" in fields) {
+          for (const c of doc.chars) {
+            if (c.mapId !== m.id || c.mx === null || !occupied(c).some(([x, y]) => x >= m.cols || y >= m.rows)) continue;
+            c.mapId = ""; c.mx = null; c.my = null;
+          }
+        }
         if ("explored" in fields) seenCache = { mapId: null, seen: null, key: "", parts: null, remember: false };
         break;
       }
@@ -1467,10 +1528,10 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
         doc.log.push({
           id: rid(6), ts: Date.now(), actor: client.name, kind: "event",
           text: `${c.name} ${verb}${op.note ? " (" + op.note + ")" : ""}${r.dropped ? " y cae" : ""}${r.revived ? " y vuelve en sí" : ""}`,
-          secret: !dm && c.kind === "monster" ? false : !!op.secret
+          secret: !!op.secret || unseen(c)
         });
         if (r.concentrationCheck) {
-          doc.log.push({ id: rid(6), ts: Date.now(), actor: "Mesa", kind: "event",
+          doc.log.push({ id: rid(6), ts: Date.now(), actor: "Mesa", kind: "event", secret: !!op.secret || unseen(c),
             text: `${c.name} tiene que superar una salvación de Constitución CD ${r.concentrationCheck} o pierde la concentración en ${c.concentration}` });
         }
         break;
@@ -1699,6 +1760,7 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
            entendiendo por si queda alguna pestaña sin recargar. */
         const asked = Array.isArray(op.to) ? op.to : (op.whisper ? ["dm"] : []);
         const to = [...new Set(asked.filter(x => x === "dm" || doc.chars.some(c => c.id === x && c.kind === "pc")))].slice(0, 12);
+        if (asked.length && !to.length) return GONE;
         doc.log.push({
           id: rid(6), ts: Date.now(), actor: client.name, byClient: client.id, kind: "chat",
           text, to, from: dm ? "dm" : (client.charId || ""), private: to.length > 0,
@@ -1852,12 +1914,17 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
     [...clients.values()].find(cl => cl !== except && cl.charId === charId && cl.role === "player");
   const sameName = (a, b) => a.trim().toLocaleLowerCase("es") === b.trim().toLocaleLowerCase("es");
 
+  function letGo(client, next) {
+    const old = client.charId && client.charId !== next ? findChar(client.charId) : null;
+    if (old && old.claimedBy === client.name) old.claimedBy = "";
+  }
   function takeChar(client, charId) {
     const c = findChar(charId);
     if (!c || c.kind !== "pc") return "Ese personaje ya no está en la mesa";
     const other = holder(charId, client);
     if (other && active(other)) return `${c.name} ya lo lleva ${other.name} en otro aparato. Si eres tú, sal allí primero o pide al DM que lo libere.`;
     for (const cl of clients.values()) if (cl !== client && cl.charId === charId) cl.charId = null;
+    letGo(client, charId);
     client.charId = charId;
     c.claimedBy = client.name;
     invalidateDocText();
@@ -1889,6 +1956,9 @@ export function createEngine({ rid, absorbImages = async d => d, onPresence = ()
     /* Mesa cerrada: no entra nadie nuevo salvo el DM (con su código). Quien
        ya estaba dentro sigue, porque conserva su sesión. */
     if (doc.session.locked && role !== "dm") return { error: "La mesa está cerrada: pide al DM que la abra para entrar.", status: 403 };
+    if (role !== "dm" && /^(?:dm|mesa|master|dungeonmaster)$/.test(name.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase())) {
+      return { error: "Ese nombre se reserva para quien dirige la partida. Elige otro.", status: 409 };
+    }
     if (role !== "screen") {
       const clash = [...clients.values()].find(cl => active(cl) && cl.role !== "screen" && sameName(cl.name, name)
         && !(role === "dm" && cl.role === "dm"));

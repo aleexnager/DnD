@@ -7,8 +7,9 @@ const rand = max => {
   return (buf[0] % max) + 1;
 };
 
-export const rollDie = faces => rand(Math.max(2, faces));
+export const rollDie = faces => rand(Math.max(1, faces));
 
+const MAX_DICE = 500;
 const TERM = /^([+-]?)\s*(?:(\d*)d(\d+)|(\d+))$/i;
 
 /* "2d6 + 1d4 + 3" o "d20-1". Devuelve null si no se entiende. */
@@ -22,7 +23,9 @@ export function parse(formula) {
     const m = chunk.match(TERM);
     if (!m) return null;
     const neg = m[1] === "-";
-    if (m[3]) terms.push({ kind: "dice", count: Math.min(60, Number(m[2] || 1)), faces: Number(m[3]), neg });
+    /* Un dado sin caras o un cubo entero de dados no se tira a medias: se avisa */
+    if (m[3] && (!Number(m[3]) || Number(m[2]) > MAX_DICE)) return null;
+    if (m[3]) terms.push({ kind: "dice", count: Number(m[2] || 1), faces: Number(m[3]), neg });
     else terms.push({ kind: "flat", value: Number(m[4]), neg });
   }
   return terms;

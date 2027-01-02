@@ -59,6 +59,7 @@ const PORT = Number(process.env.PORT || arg("port", 8080));
 const DATA = path.resolve(HERE, arg("data", "data"));
 const IMAGES = path.join(DATA, "images");
 const STATE_FILE = path.join(DATA, "mesa.json");             // la partida única de antes de las campañas: solo se lee
+const INDEX_COPY = path.join(DATA, "campanas.copia.json");
 const INDEX_FILE = path.join(DATA, "campanas.json");         // qué campañas hay, cuál está en directo y el código del DM
 const GAMES = path.join(DATA, "campanas");                   // una carpeta por campaña
 const TRASH = path.join(DATA, "papelera");
@@ -120,15 +121,82 @@ async function writeSafe(file, text) {
   await mkdir(path.dirname(file), { recursive: true });
   /* Un temporal propio por escritura: dos guardados a la vez no se pisan */
   const tmp = file + "." + rid(4) + ".tmp";
-  await writeFile(tmp, text, "utf8");
+  /* «flush»: llega al disco antes de cambiar el nombre; si se va la luz no
+     queda un archivo del tamaño justo pero vacío */
+  await writeFile(tmp, text, { encoding: "utf8", flush: true });
   await rename(tmp, file);
+}
+/* Copias de cada campaña: las tres últimas, con al menos diez minutos entre
+   una y otra, y solo de un archivo que se lee bien */
+const COPY_EVERY = 10 * 60 * 1000, lastCopy = new Map();
+const copiesOf = id => [1, 2, 3].map(n => path.join(GAMES, id, `mesa.copia-${n}.json`));
+async function keepCopy(id) {
+  if (Date.now() - (lastCopy.get(id) || 0) < COPY_EVERY) return;
+  const raw = await readFile(gameFile(id), "utf8");
+  if (!isObject(JSON.parse(raw))) return;
+  lastCopy.set(id, Date.now());
+  const [a, b, c] = copiesOf(id);
+  if (await readFile(a, "utf8").catch(() => "") === raw) return;
+  if (await exists(b)) await rename(b, c);
+  if (await exists(a)) await rename(a, b);
+  await writeSafe(a, raw);
+}
+const isObject = x => !!x && typeof x === "object" && !Array.isArray(x);
+/* Lo que no se entiende se aparta con otro nombre: no se borra nunca */
+async function putAside(file) {
+  const to = file.replace(/\.json$/, `.danada-${Date.now()}.json`);
+  await rename(file, to);
+  console.error(`Archivo dañado: ${file}. Se ha apartado como ${path.basename(to)}`);
+}
+/* { data } si se lee, { bad } si está dañado y {} si no existe. Un archivo
+   bloqueado (antivirus, disco) no está dañado: ese fallo sí se lanza. */
+async function tryJSON(file, ok = isObject) {
+  try {
+    const data = await readJSON(file);
+    return data === null && !(await exists(file)) ? {} : ok(data) ? { data } : { bad: true };
+  } catch (e) { if (e instanceof SyntaxError) return { bad: true }; throw e; }
 }
 const exists = f => access(f).then(() => true, () => false);
 const storage = {
-  readIndex: () => readJSON(INDEX_FILE),
-  writeIndex: index => writeSafe(INDEX_FILE, JSON.stringify(index, null, 1)),
-  readGame: id => readJSON(gameFile(id)),
-  writeGame: (id, data) => writeSafe(gameFile(id), JSON.stringify(data, null, 1)),
+  /* La lista de campañas; si se daña, su copia; y si tampoco, las carpetas que haya */
+  async readIndex() {
+    for (const f of [INDEX_FILE, INDEX_COPY]) {
+      const got = await tryJSON(f, x => isObject(x) && Array.isArray(x.campaigns));
+      if (got.data) return got.data;
+      if (got.bad) await putAside(f);
+    }
+    const ids = existsSync(GAMES) ? readdirSync(GAMES).filter(id => /^[a-z0-9]{6,32}$/.test(id) && existsSync(gameFile(id))) : [];
+    if (!ids.length) return null;
+    let pin = "";
+    for (const id of ids) pin = pin || ((await tryJSON(gameFile(id))).data || {}).pin || "";
+    return { v: 1, pin, campaigns: ids.map(id => ({ id })) };
+  },
+  async writeIndex(index) {
+    const text = JSON.stringify(index, null, 1);
+    await writeSafe(INDEX_FILE, text);
+    await writeSafe(INDEX_COPY, text);
+  },
+  /* La campaña, o su copia más nueva que se lea («recovered»), o { broken } */
+  async readGame(id) {
+    const main = await tryJSON(gameFile(id));
+    if (main.data) return main.data;
+    if (main.bad) await putAside(gameFile(id));
+    for (const f of copiesOf(id)) {
+      const got = await tryJSON(f);
+      if (got.data) return { ...got.data, recovered: (await stat(f)).mtimeMs };
+      if (got.bad) await putAside(f);
+    }
+    return main.bad ? { broken: true } : null;
+  },
+  /* Se lee, pero no hay quien lo entienda: se aparta y se prueba con la siguiente */
+  async setAside(id) {
+    for (const f of [gameFile(id), ...copiesOf(id)]) if (await exists(f)) return putAside(f);
+  },
+  async writeGame(id, data) {
+    await keepCopy(id).catch(() => {});      // sin copia se guarda igual
+    await writeSafe(gameFile(id), JSON.stringify(data, null, 1));
+    if (!existsSync(copiesOf(id)[0])) await keepCopy(id).catch(() => {});   // recién creada: ya con su copia
+  },
   readLegacy: () => readJSON(STATE_FILE).catch(() => null),
   async dropGame(id) {
     await mkdir(TRASH, { recursive: true });

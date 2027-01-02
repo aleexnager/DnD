@@ -315,6 +315,11 @@ Con **Actualizar ahora**:
    entrar sin hacer nada.
 5. Si la versión nueva no arranca, vuelve la anterior.
 
+Además, Mesa guarda sola las tres últimas copias de cada campaña, con al menos diez
+minutos entre una y otra. Si el archivo de una campaña se daña, lo aparta en su carpeta
+como `mesa.danada-….json` y abre la copia más nueva que se lea bien. Las demás
+campañas no se ven afectadas.
+
 Nunca se tocan `data/`, `fotos/` ni `cloudflared`. Si la carpeta es un clon de
 git, la actualización es un avance de `main`; con cambios sin guardar o en otra
 rama, Mesa lo explica y no toca nada. Para que no pregunte a GitHub, arráncala

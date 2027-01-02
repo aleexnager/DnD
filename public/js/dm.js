@@ -794,8 +794,8 @@ function detailHTML(c) {
       ${c.resources.map((r, i) => `<span class="slot" data-act="res" data-res="${i}">${esc(r.name)}
         <b class="tnum">${r.max - r.uses}/${r.max}</b></span>`).join("")}</div>` : ""}
     ${!monster ? `<div class="deaths">
-      <span class="set ok">Éxitos ${[0, 1, 2].map(i => `<button data-act="death" data-kind="ok" data-n="${i + 1}" class="${c.deathOk > i ? "on" : ""}"></button>`).join("")}</span>
-      <span class="set bad">Fallos ${[0, 1, 2].map(i => `<button data-act="death" data-kind="fail" data-n="${i + 1}" class="${c.deathFail > i ? "on" : ""}"></button>`).join("")}</span>
+      <span class="set ok">Éxitos ${[0, 1, 2].map(i => `<button data-act="death" data-kind="ok" data-n="${i + 1}" aria-label="Éxito ${i + 1}" aria-pressed="${c.deathOk > i}" class="${c.deathOk > i ? "on" : ""}"></button>`).join("")}</span>
+      <span class="set bad">Fallos ${[0, 1, 2].map(i => `<button data-act="death" data-kind="fail" data-n="${i + 1}" aria-label="Fallo ${i + 1}" aria-pressed="${c.deathFail > i}" class="${c.deathFail > i ? "on" : ""}"></button>`).join("")}</span>
       <button class="btn sm" data-act="deathRoll">${withIcon("skull", "Tirar salvación de muerte", 16)}</button>
     </div>` : ""}
     ${monster ? statBlockHTML(c, { hp: String(c.maxHp), act: "checkAbility" }) + block("Notas", c.notes)
@@ -1032,9 +1032,10 @@ function cloneMonster(c) {
 
 function nextName(base) {
   const stem = base.replace(/\s\d+$/, "");
-  const used = chars().filter(c => c.name.startsWith(stem)).length;
-  return `${stem} ${used + 1}`;
+  return `${stem} ${lastNumber(stem) + 1}`;
 }
+/* El número más alto que ya lleva alguien: «Goblin 3» da 3, «Goblin» a secas da 1 */
+const lastNumber = stem => Math.max(0, ...chars().filter(c => c.name.replace(/\s\d+$/, "") === stem).map(c => +(c.name.match(/\s(\d+)$/) || [0, 1])[1]));
 
 async function clearMonsters() {
   if (!await confirmBox("¿Retirar del encuentro a todos los monstruos?")) return;
@@ -1549,7 +1550,7 @@ function spawn(beast, row) {
     }));
   }
   // nombres correlativos aunque se añadan de golpe: Goblin 1, Goblin 2…
-  let n = chars().filter(c => c.name.replace(/\s\d+$/, "") === beast.name).length;
+  let n = lastNumber(beast.name);
   list.forEach(m => { n++; m.name = qty > 1 || n > 1 ? `${beast.name} ${n}` : beast.name; });
   op("char.add", { chars: list });
   /* Con Muro o Nota en la mano, el toque para colocarlos pintaría en el plano */
@@ -2637,6 +2638,9 @@ function openMapSettings(map) {
       label: "Guardar", tone: "primary",
       run: host => {
         const v = n => host.querySelector(`[name="${n}"]`);
+        const cols = clamp(Math.trunc(+v("cols").value || map.cols), 5, MAX_COLS), rows = clamp(Math.trunc(+v("rows").value || map.rows), 5, MAX_ROWS);
+        const out = chars().filter(c => c.mapId === map.id && c.mx !== null && occupied(c).some(([x, y]) => x >= cols || y >= rows)).length;
+        if (out) toast(out === 1 ? "1 ficha ha quedado fuera del mapa: la tienes en «Sin desplegar»" : `${out} fichas han quedado fuera del mapa: las tienes en «Sin desplegar»`);
         patchMap(map.id, {
           name: v("name").value || "Mapa",
           radius: +v("radius").value || 5,

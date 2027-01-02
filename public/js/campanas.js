@@ -73,6 +73,32 @@ export function createCampaigns({ rid, storage, absorbImages = async d => d, onP
   }
 
   /* ---------- Arranque ---------- */
+  /* Una campaña que no se puede leer no impide abrir las demás: se usa su
+     copia y, si no hay ninguna buena, se abre vacía. Lo dañado queda apartado
+     en su carpeta y el DM lo lee en el registro. */
+  async function load(id) {
+    let hurt = false;
+    for (let n = 0; n < 6; n++) {
+      const saved = await storage.readGame(id);
+      if (!saved && !hurt) return null;
+      if (!saved || saved.broken) break;
+      try {
+        const doc = await absorbImages(migrate(saved.doc || saved));
+        if (saved.recovered) tellDM(doc, `Esta campaña estaba dañada y se ha recuperado de la copia del ${new Date(saved.recovered).toLocaleString("es")}`);
+        return { doc, clients: saved.clients };
+      } catch (e) {
+        if (!storage.setAside) throw e;
+        console.error(`No se entiende la campaña ${id}:`, e.message);
+        hurt = true;
+        await storage.setAside(id);
+      }
+    }
+    const doc = emptyDoc();
+    doc.session.title = "Campaña dañada";
+    tellDM(doc, "El archivo de esta campaña está dañado y no hay copia. Sigue apartado en su carpeta, por si se puede recuperar");
+    return { doc };
+  }
+  const tellDM = (doc, text) => { doc.log = [...(doc.log || []), { id: rid(6), ts: Date.now(), actor: "Mesa", kind: "event", secret: true, text }]; };
   async function boot() {
     const found = await storage.readIndex();
     if (found && Array.isArray(found.campaigns)) {
@@ -83,8 +109,7 @@ export function createCampaigns({ rid, storage, absorbImages = async d => d, onP
       for (const raw of found.campaigns) {
         const meta = normalizeMeta(raw, i++);
         if (!meta.id || games.has(meta.id)) continue;
-        const saved = await storage.readGame(meta.id);
-        wire(meta, saved && { doc: await absorbImages(migrate(saved.doc || saved)), clients: saved.clients });
+        wire(meta, await load(meta.id));
       }
     } else {
       /* La primera vez con campañas: la partida que hubiera pasa a ser la
@@ -341,7 +366,7 @@ export function createCampaigns({ rid, storage, absorbImages = async d => d, onP
     if (games.size >= MAX_CAMPAIGNS) return { error: `Caben ${MAX_CAMPAIGNS} campañas` };
     await storage.undropGame(id);
     const saved = await storage.readGame(id);
-    if (!saved) return { error: "No se encuentra su archivo" };
+    if (!saved || saved.broken) return { error: "No se encuentra su archivo" };
     wire({ ...normalizeMeta(item.meta || {}), id }, { doc: migrate(saved.doc || saved), clients: saved.clients });
     index.trash = index.trash.filter(t => t.id !== id);
     await saveIndex();
